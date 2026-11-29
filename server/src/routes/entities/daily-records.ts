@@ -28,6 +28,7 @@ import {
 import {
   loadReconcileContext,
   lockMember,
+  MAX_RECORD_SPAN_DAYS,
   type ReconcileDiff,
   reconcileMemberMonths,
 } from '../../daily-records/reconcile.js'
@@ -120,6 +121,8 @@ const ABS_END = sql`((${dailyRecords.workDate} - DATE '1970-01-01')::bigint * 14
 function overlapsDateRange(from: string, to: string) {
   return and(
     lte(dailyRecords.workDate, to),
+    // 1枠は最長31日。開始日の下限を付けて、索引で読む範囲を期間の前後に絞る
+    sql`${dailyRecords.workDate} >= ${from}::date - ${MAX_RECORD_SPAN_DAYS}::integer`,
     sql`${dailyRecords.workDate} + ((${dailyRecords.endMinute} - 1) / 1440) >= ${from}::date`,
   )
 }

@@ -4,7 +4,11 @@ import type { AuthenticatedUser } from '../auth/plugin.js'
 import { db, type Executor } from '../db/client.js'
 import { dailyRecordManagedMonths, dailyRecords } from '../db/schema.js'
 import { getAsOf } from './clock.js'
-import { loadReconcileContext, reconcileMemberMonth } from './reconcile.js'
+import {
+  loadReconcileContext,
+  MAX_RECORD_SPAN_DAYS,
+  reconcileMemberMonth,
+} from './reconcile.js'
 
 /**
  * 再集計の契機（設計 ARCH §5.4.3）。作業記録の書込み以外で按分の前提が変わったときに、
@@ -72,7 +76,10 @@ export async function listPairsWithRecordDates(
         sql`${dailyRecords.workDate} < ${toExclusive}::date`,
         from === null
           ? undefined
-          : sql`${dailyRecords.workDate} + ((${dailyRecords.endMinute} - 1) / 1440) >= ${from}::date`,
+          : and(
+              sql`${dailyRecords.workDate} >= ${from}::date - ${MAX_RECORD_SPAN_DAYS}::integer`,
+              sql`${dailyRecords.workDate} + ((${dailyRecords.endMinute} - 1) / 1440) >= ${from}::date`,
+            ),
       ),
     )
   const pairs: MemberMonth[] = []

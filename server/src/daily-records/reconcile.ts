@@ -1,5 +1,9 @@
 import { and, eq, inArray, or, sql } from 'drizzle-orm'
 import type { AssignmentEntry } from '@/shared/types/assignment'
+import {
+  MAX_RECORD_SPAN_MINUTES,
+  MINUTES_PER_DAY,
+} from '@/shared/types/daily-record'
 import { HOURS_PER_DAY, WORKDAYS_PER_MONTH } from '@/shared/utils/budget-utils'
 import {
   computeMonthlyActualsFromRecords,
@@ -30,6 +34,9 @@ import { ensureUnplannedRow } from './unplanned-task.js'
  *   「日次が書いたキーだけ」を消せる。手入力しかない月（所有なし）には触らない
  * - 締め済み月は何もしない（FR-011）
  */
+
+/** 1枠の長さの上限（日数）。期間で枠を探すときの、開始日の下限に使う */
+export const MAX_RECORD_SPAN_DAYS = MAX_RECORD_SPAN_MINUTES / MINUTES_PER_DAY
 
 type ProjectRow = typeof projects.$inferSelect
 type AssignmentRow = typeof assignments.$inferSelect
@@ -198,6 +205,9 @@ export async function reconcileMemberMonth(
       and(
         eq(dailyRecords.memberId, memberId),
         sql`${dailyRecords.workDate} < ${monthEndExclusive}::date`,
+        // 1枠は最長31日なので、月初にかかる枠の開始日は月初の31日前より後。
+        // 下限を付けて、担当者の過去の全履歴ではなく前後2か月ぶんだけを読む
+        sql`${dailyRecords.workDate} >= ${monthStart}::date - ${MAX_RECORD_SPAN_DAYS}::integer`,
         sql`${dailyRecords.workDate} + ((${dailyRecords.endMinute} - 1) / 1440) >= ${monthStart}::date`,
       ),
     )

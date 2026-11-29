@@ -897,6 +897,36 @@ describe('daily records integration (Testcontainers postgres:16-alpine)', () => 
       })
     })
 
+    it('境界: 最長（31日）の枠が月初へ15分だけかかる場合も拾う（開始日の下限で取りこぼさない）', async () => {
+      const me = await makePerson('viewer')
+      const memberId = me.memberId as string
+      const { projectId, taskIds } = await makeProject(1)
+      await makeAssignment(projectId, taskIds[0] as string, memberId, {
+        '2025-04': 1,
+      })
+      // 2025-03-01 0:15 から31日間 → 2025-04-01 0:15 まで（4月には15分だけ）
+      await insertProjectRecord(
+        memberId,
+        projectId,
+        '2025-03-01',
+        15,
+        15 + 44640,
+      )
+
+      await reconcile(memberId, '2025-04')
+
+      // 15分は 0.00 人月だが、案件枠の実績があるので日次管理になる
+      expect(await isOwned(memberId, '2025-04')).toBe(true)
+      expect((await actualsOf(memberId))[0]?.actual_monthly_values).toEqual({
+        '2025-04': 0,
+      })
+      // 一覧も、4/1 だけを指定して拾える
+      const list = await api(me).get(
+        `/api/dailyRecords?memberId=${memberId}&from=2025-04-01&to=2025-04-01`,
+      )
+      expect(list.json().records).toHaveLength(1)
+    })
+
     it('締め済み月は何もしない（枠があっても実績を書かず、所有も作らない）。解除すれば反映する', async () => {
       const memberId = await makeMember()
       const { projectId, taskIds } = await makeProject(1)
