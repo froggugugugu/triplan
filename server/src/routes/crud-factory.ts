@@ -167,7 +167,7 @@ export class CrudValidationError extends Error {}
  * `DrizzleQueryError`でラップし、元のエラーは`.cause`に格納する（トップレベルの
  * `error.code`ではない）。両方をフォールバックで確認する。
  */
-function getPgErrorCode(error: unknown): string | undefined {
+export function getPgErrorCode(error: unknown): string | undefined {
   if (typeof error !== 'object' || error === null) return undefined
   const direct = (error as { code?: unknown }).code
   if (typeof direct === 'string') return direct

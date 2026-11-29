@@ -25,6 +25,17 @@ export const MAX_RECORD_SPAN_MINUTES = MINUTES_PER_DAY * 31
 
 const SnappedMinute = z.number().int().multipleOf(RECORD_SNAP_MINUTES)
 
+/**
+ * メモの本文。NUL 文字は受け付けない（PostgreSQL の text 型が保存できず、
+ * 検証をすり抜けると保存時のエラーになる）
+ */
+export const DailyRecordNoteSchema = z
+  .string()
+  .max(NOTE_MAX_LENGTH)
+  .refine((note) => !note.includes('\u0000'), {
+    message: 'メモに使えない文字が含まれています',
+  })
+
 /** 書込みの入力（クライアント→サーバー）。id はクライアント生成（既存の楽観的更新） */
 export const DailyRecordInputSchema = z
   .object({
@@ -36,7 +47,7 @@ export const DailyRecordInputSchema = z
       MINUTES_PER_DAY - RECORD_SNAP_MINUTES,
     ),
     endMinute: SnappedMinute,
-    note: z.string().max(NOTE_MAX_LENGTH).optional(),
+    note: DailyRecordNoteSchema.optional(),
   })
   .refine((r) => r.endMinute > r.startMinute, {
     message: '終了は開始より後にしてください',

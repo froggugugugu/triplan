@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply } from 'fastify'
 import { z } from 'zod'
 import {
   DailyRecordInputSchema,
-  NOTE_MAX_LENGTH,
+  DailyRecordNoteSchema,
 } from '@/shared/types/daily-record'
 import { DateOnlySchema } from '@/shared/types/date-only'
 import {
@@ -31,7 +31,7 @@ import {
   type ReconcileDiff,
   reconcileMemberMonths,
 } from '../../daily-records/reconcile.js'
-import { ensureReconciledUpTo } from '../../daily-records/scheduler.js'
+import { ensureReconciledForRead } from '../../daily-records/scheduler.js'
 import { db, type Tx } from '../../db/client.js'
 import {
   type DailyRecordRow,
@@ -42,6 +42,7 @@ import {
   users,
 } from '../../db/schema.js'
 import {
+  getPgErrorCode,
   INVALID_EXPECTED_UPDATED_AT,
   OVERLAP_ERROR_MESSAGE,
   parseExpectedUpdatedAt,
@@ -84,7 +85,7 @@ const PatchSchema = z
     workDate: DateOnlySchema,
     startMinute: z.number().int(),
     endMinute: z.number().int(),
-    note: z.string().max(NOTE_MAX_LENGTH),
+    note: DailyRecordNoteSchema,
   })
   .partial()
 
@@ -208,7 +209,13 @@ async function assertNoOverlap(
   if (hit) throw new HttpError(409, OVERLAP_ERROR_MESSAGE)
 }
 
-/** 書込みを1トランザクションで実行し、中断の例外とDBの制約違反をHTTP応答へ写す */
+/**
+ * 書込みを1トランザクションで実行し、中断の例外とDBの制約違反をHTTP応答へ写す。
+ *
+ * 想定外のエラーをそのまま投げない。Drizzle のクエリエラーは文面に SQL の引数
+ * （＝メモの本文）を含むため、既定のエラーハンドラへ渡すと 500 の応答とログに
+ * メモが出てしまう。ここで受け、原因の種類（エラーコード）だけを記録して固定の文言を返す
+ */
 async function runWrite(
   reply: FastifyReply,
   run: (tx: Tx) => Promise<WriteOutcome>,
@@ -220,7 +227,15 @@ async function runWrite(
       reply.code(error.statusCode).send({ error: error.message })
       return undefined
     }
-    throw error
+    reply.log.error(
+      {
+        errorName: error instanceof Error ? error.name : typeof error,
+        pgCode: getPgErrorCode(error) ?? null,
+      },
+      '[daily-records] 作業記録の書込みに失敗しました',
+    )
+    reply.code(500).send({ error: '作業記録を保存できませんでした' })
+    return undefined
   }
 }
 
@@ -259,7 +274,7 @@ export default async function dailyRecordsRoutes(fastify: FastifyInstance) {
       }
 
       // 日付が変わっていれば、予定から実績へ変わった分を月次実績へ反映してから返す
-      await ensureReconciledUpTo()
+      await ensureReconciledForRead(req.log)
       const viewer = await resolveViewer(req.user)
       const rows = await db
         .select()
@@ -287,7 +302,7 @@ export default async function dailyRecordsRoutes(fastify: FastifyInstance) {
       if (!parsed.success) {
         return reply.code(400).send({ error: parsed.error.issues })
       }
-      await ensureReconciledUpTo()
+      await ensureReconciledForRead(req.log)
       const rows = await db
         .select({
           memberId: dailyRecordManagedMonths.memberId,
@@ -487,9 +502,8 @@ export default async function dailyRecordsRoutes(fastify: FastifyInstance) {
         }
         if (
           expectedUpdatedAt !== undefined &&
-          // timestamptzはマイクロ秒精度、クライアントの持つISO文字列はミリ秒精度
-          Math.floor(existing.updatedAt.getTime()) !==
-            expectedUpdatedAt.getTime()
+          // どちらもDate（ミリ秒）になっているので、そのまま比べられる
+          existing.updatedAt.getTime() !== expectedUpdatedAt.getTime()
         ) {
           throw new HttpError(
             412,
@@ -522,10 +536,13 @@ export default async function dailyRecordsRoutes(fastify: FastifyInstance) {
         const ctx = await loadReconcileContext(tx, getAsOf(), user)
         assertNotClosed(ctx.closedMonths, [existing, next])
 
-        const noteChanged = nextNote !== normalizeNote(existing.note)
-        if (noteChanged && !canWriteNote(existing, viewer)) {
+        // メモを書けない人が note を送ってきたら、内容にかかわらず拒否する。
+        // 「今のメモと同じなら通す」にすると、送った文字列がメモと一致するかを
+        // 応答の違い（200／403）で確かめられてしまう
+        if (noteSent && !canWriteNote(existing, viewer)) {
           throw new HttpError(403, 'このメモは本人だけが変更できます')
         }
+        const noteChanged = nextNote !== normalizeNote(existing.note)
         await assertNoOverlap(tx, next, id)
 
         const values = {

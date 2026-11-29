@@ -1,5 +1,5 @@
 import type { Database } from '@/shared/types'
-import { ensureReconciledUpTo } from '../daily-records/scheduler.js'
+import { ensureReconciledForRead } from '../daily-records/scheduler.js'
 import { db } from './client.js'
 import {
   actualsImportLogs,
@@ -56,7 +56,7 @@ import {
 export async function exportDatabaseData(): Promise<Database> {
   // 日次の作業記録の「日付の変わり目」まで月次実績を追いつかせてから書き出す
   // （書き出した実績の値と、作業記録の枠が食い違わないようにする）
-  await ensureReconciledUpTo()
+  await ensureReconciledForRead()
   // 作業記録はメモを含めない（本人の日記。管理者にも見せない。バックアップは pg_dump を正とする）。
   // 列を選んで読むことで、メモの本文をこの処理のメモリにも載せない
   const dailyRecordsRows = await db

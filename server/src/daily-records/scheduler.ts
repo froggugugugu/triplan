@@ -32,6 +32,7 @@ let inFlight: Promise<void> | null = null
 export function resetReconcileCache(): void {
   cachedAsOf = null
   inFlight = null
+  lastReadFailureAt = 0
 }
 
 /**
@@ -52,7 +53,8 @@ export async function catchUpReconcile(asOf: string): Promise<number> {
     if (reconciledAsOf !== null && reconciledAsOf >= asOf) return 0
 
     // 担当者×月の再集計は、それぞれ別のトランザクションで確定させる
-    // （このトランザクションはロックと「どこまで進んだか」の更新だけを持つ）
+    // （このトランザクションはロックと「どこまで進んだか」の更新だけを持つ）。
+    // 一部が失敗したら例外で抜け、反映済みの日付は進めない（次回、冪等にやり直す）
     const pairs = [
       ...(await listPairsWithRecordDates(db, reconciledAsOf, asOf)),
       ...(await listOwnedPairs(db)),
@@ -77,19 +79,51 @@ export async function catchUpReconcile(asOf: string): Promise<number> {
 export async function ensureReconciledUpTo(
   run: (asOf: string) => Promise<unknown> = catchUpReconcile,
 ): Promise<void> {
-  const asOf = getAsOf()
-  if (cachedAsOf === asOf) return
-  if (!inFlight) {
-    inFlight = (async () => {
-      try {
-        await run(asOf)
-        cachedAsOf = asOf
-      } finally {
-        inFlight = null
-      }
-    })()
+  // 待っている間に日付が変わることがある（前日分の追いつきの最中に0時を越える）。
+  // 待った後でもう一度確かめ、今日の分が済むまで繰り返す
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const asOf = getAsOf()
+    if (cachedAsOf === asOf) return
+    if (!inFlight) {
+      inFlight = (async () => {
+        try {
+          await run(asOf)
+          cachedAsOf = asOf
+        } finally {
+          inFlight = null
+        }
+      })()
+    }
+    await inFlight
   }
-  await inFlight
+}
+
+/** 読込時の追いつきが失敗した後、次に試すまでの間隔 */
+const READ_RETRY_INTERVAL_MS = 60_000
+let lastReadFailureAt = 0
+
+/**
+ * 読込の前の追いつき（一覧・公開API・ダイジェスト・エクスポート用）。失敗しても読込は止めない。
+ *
+ * 追いつけなかったときは、前回までに反映済みの値をそのまま返す（スケジューラが再試行する）。
+ * 失敗が続く間、リクエストのたびに全件をやり直さないよう、次に試すまで間隔を空ける。
+ * ログにはエラーの種類だけを残す（クエリエラーの文面は SQL の引数を含むため）
+ */
+export async function ensureReconciledForRead(
+  log?: { error: (details: object, message: string) => void },
+  run: (asOf: string) => Promise<unknown> = catchUpReconcile,
+): Promise<void> {
+  if (cachedAsOf === getAsOf()) return
+  if (Date.now() - lastReadFailureAt < READ_RETRY_INTERVAL_MS) return
+  try {
+    await ensureReconciledUpTo(run)
+  } catch (error) {
+    lastReadFailureAt = Date.now()
+    log?.error(
+      { errorName: error instanceof Error ? error.name : typeof error },
+      '[daily-records] 読込前の追いつきに失敗しました（反映済みの値を返します）',
+    )
+  }
 }
 
 /**
@@ -97,12 +131,16 @@ export async function ensureReconciledUpTo(
  * 起動直後に1回追いつかせ、以後60秒ごとに業務日付を確かめる。止める関数を返す
  */
 export function startDailyRecordScheduler(
-  log: { error: (error: unknown, message: string) => void },
+  log: { error: (details: object, message: string) => void },
   intervalMs = 60_000,
 ): () => void {
   const tick = () => {
-    ensureReconciledUpTo().catch((error) => {
-      log.error(error, '[daily-records] 日付の変わり目の反映に失敗しました')
+    ensureReconciledUpTo().catch((error: unknown) => {
+      // エラーそのものは渡さない（クエリエラーの文面は SQL の引数を含む）
+      log.error(
+        { errorName: error instanceof Error ? error.name : typeof error },
+        '[daily-records] 日付の変わり目の反映に失敗しました',
+      )
     })
   }
   tick()

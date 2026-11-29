@@ -1997,6 +1997,219 @@ describe('daily records integration (Testcontainers postgres:16-alpine)', () => 
     })
   })
 
+  // ───────────────────────── レビュー指摘の回帰（秘匿・堅牢性） ─────────────────────────
+
+  describe('メモの秘匿: 応答の違いやエラーから本文を確かめられない', () => {
+    it('反証: 代理入力者が本人のメモと同じ文字列を送っても通さない（一致の有無を応答で教えない）', async () => {
+      const owner = await makePerson('viewer')
+      const proxy = await makePerson('manager')
+      const created = await api(owner).post({
+        memberId: owner.memberId,
+        projectId: null,
+        workDate: '2026-05-18',
+        startMinute: 540,
+        endMinute: 600,
+        note: '当てられてはいけない本文',
+      })
+      const id = created.json().record.id as string
+
+      const guessRight = await api(proxy).patch(id, {
+        note: '当てられてはいけない本文',
+      })
+      const guessWrong = await api(proxy).patch(id, { note: '別の文字列' })
+
+      expect(guessRight.statusCode).toBe(403)
+      expect(guessWrong.statusCode).toBe(403)
+      expect(guessRight.body).toBe(guessWrong.body)
+    })
+
+    it('メモに NUL 文字は入れられない（保存時のエラーにせず 400）', async () => {
+      const me = await makePerson('viewer')
+      const base = {
+        memberId: me.memberId,
+        projectId: null,
+        workDate: '2026-05-18',
+        startMinute: 540,
+        endMinute: 600,
+      }
+      expect(
+        (await api(me).post({ ...base, note: '前\u0000後' })).statusCode,
+      ).toBe(400)
+      const created = await api(me).post(base)
+      expect(
+        (
+          await api(me).patch(created.json().record.id, {
+            note: '前\u0000後',
+          })
+        ).statusCode,
+      ).toBe(400)
+    })
+
+    it('反証: 保存時に想定外のDBエラーが起きても、応答にメモの本文もSQLも出ない', async () => {
+      const me = await makePerson('viewer')
+      await pool.query(`
+        CREATE FUNCTION daily_records_test_fail() RETURNS trigger AS $$
+        BEGIN RAISE EXCEPTION 'テスト用の想定外エラー'; END; $$ LANGUAGE plpgsql;
+        CREATE TRIGGER daily_records_test_fail BEFORE INSERT ON daily_records
+          FOR EACH ROW EXECUTE FUNCTION daily_records_test_fail();
+      `)
+      try {
+        const res = await api(me).post({
+          memberId: me.memberId,
+          projectId: null,
+          workDate: '2026-05-18',
+          startMinute: 540,
+          endMinute: 600,
+          note: 'エラー応答に出てはいけない本文',
+        })
+        expect(res.statusCode).toBe(500)
+        expect(res.json()).toEqual({ error: '作業記録を保存できませんでした' })
+        expect(res.body).not.toContain('エラー応答に出てはいけない本文')
+        expect(res.body.toLowerCase()).not.toContain('insert')
+      } finally {
+        await pool.query(`
+          DROP TRIGGER daily_records_test_fail ON daily_records;
+          DROP FUNCTION daily_records_test_fail();
+        `)
+      }
+    })
+  })
+
+  describe('計画外作業タスクの種別はサーバーだけが決める', () => {
+    it('クライアントは systemKind を付けられず、外せず、計画外作業タスクの下へ動かせない', async () => {
+      const editor = await makePerson('editor')
+      const me = await makePerson('viewer')
+      const { projectId, taskIds, code } = await makeProject(1)
+      const created = await postRecord(me, projectId, '2026-05-11')
+      const unplannedTaskId = created.json().projects[0].id as string
+
+      // 付けられない
+      const forged = await json(editor).post('/api/projects', {
+        code: `${code}-77`,
+        name: '偽の計画外作業',
+        parentId: null,
+        level: 0,
+        status: 'active',
+        confidence: null,
+        systemKind: 'unplanned_work',
+      })
+      expect(forged.statusCode).toBe(201)
+      expect(forged.json().systemKind).toBeNull()
+
+      // 外せない（外せると次の再集計で2つ目が作られる）
+      const stripped = await json(editor).patch(
+        `/api/projects/${unplannedTaskId}`,
+        { systemKind: null, name: '改名は許す' },
+      )
+      expect(stripped.statusCode).toBe(200)
+      expect(stripped.json()).toMatchObject({
+        systemKind: 'unplanned_work',
+        name: '改名は許す',
+      })
+
+      // 既存のタスクを計画外作業タスクの下へ動かせない
+      const moved = await json(editor).patch(`/api/projects/${taskIds[0]}`, {
+        parentId: unplannedTaskId,
+      })
+      expect(moved.statusCode).toBe(400)
+    })
+  })
+
+  describe('再集計の堅牢性', () => {
+    it('反証: 呼び出し側の持つ締め済み月が古くても、締めた月へは書かない（ロック後に確かめ直す）', async () => {
+      const memberId = await makeMember()
+      const { projectId, taskIds } = await makeProject(1)
+      await makeAssignment(projectId, taskIds[0] as string, memberId, {
+        '2025-08': 1,
+      })
+      await insertProjectRecord(memberId, projectId, '2025-08-05', 540, 1020)
+      await closeMonth('2025-08')
+      const { db } = await import('../../db/client.js')
+      const { reconcileMemberMonth } = await import(
+        '../../daily-records/reconcile.js'
+      )
+
+      // 「締める前に読んだ」古い情報（締め済み月なし）を渡す
+      const diff = await db.transaction((tx) =>
+        reconcileMemberMonth(tx, memberId, '2025-08', {
+          asOf: '2026-06-15',
+          settings: { hoursPerDay: 8, workdaysPerMonth: 20 },
+          closedMonths: new Set(),
+        }),
+      )
+
+      expect(diff.assignments).toEqual([])
+      expect((await actualsOf(memberId))[0]?.actual_monthly_values).toEqual({})
+    })
+
+    it('1人分の再集計が失敗しても他の人の分は反映し、一覧の読込は止めない', async () => {
+      const broken = await makePerson('viewer')
+      const healthy = await makePerson('viewer')
+      const { projectId, taskIds } = await makeProject(1)
+      const brokenRow = await makeAssignment(
+        projectId,
+        taskIds[0] as string,
+        broken.memberId as string,
+        { '2026-04': 0.5 },
+      )
+      await makeAssignment(
+        projectId,
+        taskIds[0] as string,
+        healthy.memberId as string,
+        { '2026-04': 0.5 },
+      )
+      for (const person of [broken, healthy]) {
+        await insertProjectRecord(
+          person.memberId as string,
+          projectId,
+          '2026-04-07',
+          540,
+          1020,
+        )
+      }
+      // broken の行だけ更新できないようにする
+      await pool.query(`
+        CREATE FUNCTION assignments_test_fail() RETURNS trigger AS $$
+        BEGIN
+          IF NEW.id = '${brokenRow}' THEN RAISE EXCEPTION 'テスト用の想定外エラー'; END IF;
+          RETURN NEW;
+        END; $$ LANGUAGE plpgsql;
+        CREATE TRIGGER assignments_test_fail BEFORE UPDATE ON assignments
+          FOR EACH ROW EXECUTE FUNCTION assignments_test_fail();
+      `)
+      const { reconcilePairs, ReconcileIncompleteError } = await import(
+        '../../daily-records/reconcile-triggers.js'
+      )
+      try {
+        const error = await reconcilePairs(
+          [
+            { memberId: broken.memberId as string, month: '2026-04' },
+            { memberId: healthy.memberId as string, month: '2026-04' },
+          ],
+          { asOf: '2026-06-15' },
+        ).catch((e: unknown) => e)
+
+        expect(error).toBeInstanceOf(ReconcileIncompleteError)
+        expect(
+          (error as InstanceType<typeof ReconcileIncompleteError>).failed,
+        ).toEqual([{ memberId: broken.memberId, month: '2026-04' }])
+        // 文面に SQL やその引数を載せない
+        expect(String((error as Error).message)).not.toMatch(/update|params/i)
+        expect(
+          (await actualsOf(healthy.memberId as string))[0]
+            ?.actual_monthly_values,
+        ).toEqual({ '2026-04': 0.05 })
+        // 失敗した人の分は、枠も所有も巻き戻っている（途中まで書いた状態が残らない）
+        expect(await isOwned(broken.memberId as string, '2026-04')).toBe(false)
+      } finally {
+        await pool.query(`
+          DROP TRIGGER assignments_test_fail ON assignments;
+          DROP FUNCTION assignments_test_fail();
+        `)
+      }
+    })
+  })
+
   describe('T15: 日付の変わり目（基準日を進めると前日の分が実績になる）', () => {
     const setToday = async (isoUtc: string) => {
       const { clock } = await import('../../daily-records/clock.js')
@@ -2147,6 +2360,67 @@ describe('daily records integration (Testcontainers postgres:16-alpine)', () => 
         .sort()
         .map((id) => after.get(id)?.actual_monthly_values['2026-05'])
       expect(values).toEqual([0.03, 0.02])
+    })
+
+    it('公開API v1 とサーバーのアラート収集も、返す前に日付の変わり目まで追いつく（未認証では追いつかない）', async () => {
+      const { generateApiKey, hashApiKey } = await import(
+        '../../auth/api-key.js'
+      )
+      const key = generateApiKey()
+      await pool.query(
+        `INSERT INTO api_keys (name, key_hash) VALUES ('daily-catch-up', $1)`,
+        [hashApiKey(key)],
+      )
+      const me = await makePerson('viewer')
+      const memberId = me.memberId as string
+      const { projectId } = await makeProject(1)
+      // 今日（6/21）の枠 → 予定。計画の無い案件なので、実績になれば計画外稼働のアラートが出る
+      const created = await postRecord(me, projectId, '2026-06-21')
+      expect(created.json().assignments).toEqual([])
+
+      // 6/22 になった
+      await setToday('2026-06-22T03:00:00.000Z')
+      // 未認証の公開APIは 401 で、追いつきを走らせない
+      const unauthenticated = await app.inject({
+        method: 'GET',
+        url: '/api/v1/alerts',
+      })
+      expect(unauthenticated.statusCode).toBe(401)
+      expect(await reconciledAsOf()).toBe('2026-06-21')
+      expect(await actualsOf(memberId)).toHaveLength(0)
+
+      // 認証つきの公開APIは、追いついてから返す（内部で追いつかない案件一覧で確かめる）
+      const projectList = await app.inject({
+        method: 'GET',
+        url: '/api/v1/projects',
+        headers: { 'x-api-key': key },
+      })
+      expect(projectList.statusCode).toBe(200)
+      expect(await reconciledAsOf()).toBe('2026-06-22')
+      const alerts = await app.inject({
+        method: 'GET',
+        url: '/api/v1/alerts',
+        headers: { 'x-api-key': key },
+      })
+      expect(alerts.statusCode).toBe(200)
+      expect(await reconciledAsOf()).toBe('2026-06-22')
+      expect(alerts.body).toContain(`unplanned-work-${projectId}-${memberId}`)
+
+      // サーバーのアラート収集（日次ダイジェスト）も同じ。もう1日進めて確かめる
+      await postRecord(me, projectId, '2026-06-22')
+      await setToday('2026-06-23T03:00:00.000Z')
+      const { collectServerAlerts } = await import(
+        '../../notifications/digest.js'
+      )
+      const collected = await collectServerAlerts(
+        new Date('2026-06-23T03:00:00.000Z'),
+      )
+      expect(await reconciledAsOf()).toBe('2026-06-23')
+      expect(
+        collected.find(
+          (a) => a.key === `unplanned-work-${projectId}-${memberId}`,
+        )?.message,
+      ).toContain('2026-06 0.10人月')
     })
   })
 

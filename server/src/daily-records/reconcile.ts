@@ -179,6 +179,9 @@ export async function reconcileMemberMonth(
   if (ctx.closedMonths.has(month)) return diff
 
   await lockMember(tx, memberId)
+  // 呼び出し側が持つ締め済み月は、まとめて再集計を始めた時点のもの。長い追いつきの途中で
+  // 締められた月へ書かないよう、ロックを取った後の最新の状態で確かめ直す
+  if ((await getClosedMonths(tx)).has(month)) return diff
 
   const monthStart = `${month}-01`
   const monthEndExclusive = nextMonthStart(month)

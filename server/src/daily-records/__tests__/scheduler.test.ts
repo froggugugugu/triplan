@@ -4,8 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('../../db/client.js', () => ({ db: {} }))
 
 const { clock } = await import('../clock.js')
-const { ensureReconciledUpTo, resetReconcileCache, startDailyRecordScheduler } =
-  await import('../scheduler.js')
+const {
+  ensureReconciledForRead,
+  ensureReconciledUpTo,
+  resetReconcileCache,
+  startDailyRecordScheduler,
+} = await import('../scheduler.js')
 
 const at = (iso: string) => () => new Date(iso)
 const originalNow = clock.now
@@ -108,5 +112,80 @@ describe('startDailyRecordScheduler', () => {
     stop()
     await vi.advanceTimersByTimeAsync(5000)
     expect(log.error).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('ensureReconciledForRead（読込の前の追いつき。失敗しても読込を止めない）', () => {
+  beforeEach(() => {
+    resetReconcileCache()
+    clock.now = at('2026-06-15T03:00:00.000Z')
+  })
+  afterEach(() => {
+    clock.now = originalNow
+    vi.useRealTimers()
+  })
+
+  it('成功すれば、同じ日のうちは追いつきを呼ばない', async () => {
+    const run = vi.fn().mockResolvedValue(0)
+    await ensureReconciledForRead(undefined, run)
+    await ensureReconciledForRead(undefined, run)
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  it('反証: 失敗しても例外を投げず、エラーの文面（SQLの引数を含みうる）をログへ渡さない', async () => {
+    const log = { error: vi.fn() }
+    const run = vi
+      .fn()
+      .mockRejectedValue(new Error('Failed query: update … params: 秘密のメモ'))
+    await expect(ensureReconciledForRead(log, run)).resolves.toBeUndefined()
+    expect(log.error).toHaveBeenCalledTimes(1)
+    expect(JSON.stringify(log.error.mock.calls)).not.toContain('秘密のメモ')
+  })
+
+  it('反証: 失敗が続く間、リクエストのたびにやり直さない（間隔を空けて再試行する）', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-06-15T03:00:00.000Z'))
+    const run = vi.fn().mockRejectedValue(new Error('db down'))
+    await ensureReconciledForRead(undefined, run)
+    await ensureReconciledForRead(undefined, run)
+    await ensureReconciledForRead(undefined, run)
+    expect(run).toHaveBeenCalledTimes(1)
+
+    vi.setSystemTime(new Date('2026-06-15T03:01:01.000Z'))
+    run.mockResolvedValue(0)
+    await ensureReconciledForRead(undefined, run)
+    expect(run).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('ensureReconciledUpTo: 待っている間に日付が変わったら、今日の分までやり直す', () => {
+  beforeEach(() => {
+    resetReconcileCache()
+  })
+  afterEach(() => {
+    clock.now = originalNow
+  })
+
+  it('前日分の追いつきを待った呼び出しも、戻るときには今日の分が済んでいる', async () => {
+    clock.now = at('2026-06-15T14:59:00.000Z') // 東京 6/15 23:59
+    let finishFirst: () => void = () => {}
+    const run = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve) => {
+            finishFirst = resolve
+          }),
+      )
+      .mockResolvedValue(undefined)
+    const first = ensureReconciledUpTo(run)
+    clock.now = at('2026-06-15T15:01:00.000Z') // 東京 6/16 0:01
+    const second = ensureReconciledUpTo(run)
+    finishFirst()
+    await Promise.all([first, second])
+    expect(run.mock.calls.map((c) => c[0])).toEqual([
+      '2026-06-15',
+      '2026-06-16',
+    ])
   })
 })

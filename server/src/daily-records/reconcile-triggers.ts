@@ -86,7 +86,24 @@ export async function listPairsWithRecordDates(
   return dedupe(pairs)
 }
 
-/** 担当者×月の一覧を、1件ずつ別のトランザクションで再集計する。再集計した件数を返す */
+/** 一部の担当者×月の再集計に失敗したことを表す（成功した分は確定している） */
+export class ReconcileIncompleteError extends Error {
+  readonly failed: readonly MemberMonth[]
+  readonly reconciled: number
+  constructor(failed: readonly MemberMonth[], reconciled: number) {
+    // 元のエラーの文面は載せない（Drizzle のクエリエラーは SQL の引数を含む）
+    super(`${failed.length}件の担当者×月を再集計できませんでした`)
+    this.name = 'ReconcileIncompleteError'
+    this.failed = failed
+    this.reconciled = reconciled
+  }
+}
+
+/**
+ * 担当者×月の一覧を、1件ずつ別のトランザクションで再集計する。再集計した件数を返す。
+ * 1件が失敗しても残りは続け、最後に `ReconcileIncompleteError` で知らせる
+ * （壊れた1行のために、他の全員の反映を止めない）
+ */
 export async function reconcilePairs(
   pairs: readonly MemberMonth[],
   options: { asOf?: string; actor?: AuthenticatedUser } = {},
@@ -99,11 +116,19 @@ export async function reconcilePairs(
     options.actor,
   )
   let count = 0
-  for (const { memberId, month } of targets) {
-    if (ctx.closedMonths.has(month)) continue
-    await db.transaction((tx) => reconcileMemberMonth(tx, memberId, month, ctx))
-    count += 1
+  const failed: MemberMonth[] = []
+  for (const pair of targets) {
+    if (ctx.closedMonths.has(pair.month)) continue
+    try {
+      await db.transaction((tx) =>
+        reconcileMemberMonth(tx, pair.memberId, pair.month, ctx),
+      )
+      count += 1
+    } catch {
+      failed.push(pair)
+    }
   }
+  if (failed.length > 0) throw new ReconcileIncompleteError(failed, count)
   return count
 }
 

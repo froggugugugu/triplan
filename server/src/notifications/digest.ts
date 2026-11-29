@@ -35,7 +35,7 @@ import {
   calcProjectProfitability,
   isProjectBudgetOverrun,
 } from '@/shared/utils/profitability-utils'
-import { ensureReconciledUpTo } from '../daily-records/scheduler.js'
+import { ensureReconciledForRead } from '../daily-records/scheduler.js'
 import { db } from '../db/client.js'
 import {
   appSettings,
@@ -117,7 +117,7 @@ function fallbackFiscalYear(now: Date): number {
  */
 export async function collectServerAlerts(now: Date): Promise<AppAlert[]> {
   // 日次の作業記録の「日付の変わり目」まで月次実績を追いつかせてから判定する
-  await ensureReconciledUpTo()
+  await ensureReconciledForRead()
   const [
     projectRows,
     effortRows,

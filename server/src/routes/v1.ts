@@ -34,7 +34,7 @@ import {
 } from '@/shared/utils/statement-utils'
 import { countProgressLeaves } from '@/shared/utils/wbs-progress-utils'
 import { requireApiKey } from '../auth/api-key.js'
-import { ensureReconciledUpTo } from '../daily-records/scheduler.js'
+import { ensureReconciledForRead } from '../daily-records/scheduler.js'
 import { db } from '../db/client.js'
 import {
   aiUsageEntries,
@@ -74,12 +74,12 @@ function currentMonthKey(): string {
 }
 
 export default async function v1Routes(fastify: FastifyInstance) {
-  // 集計を返す前に、日次の作業記録の「日付の変わり目」まで月次実績を追いつかせる
-  // （このプラグインの中のルートだけに掛かる。仕様書の配信は認証もDBも要らないので除く）
-  fastify.addHook('preHandler', async (req) => {
-    if (req.url.startsWith('/api/v1/openapi.yaml')) return
-    await ensureReconciledUpTo()
-  })
+  // 集計を返す前に、日次の作業記録の「日付の変わり目」まで月次実績を追いつかせる。
+  // 必ず認証（requireApiKey）の後に置く（未認証のリクエストで追いつきを走らせない）
+  const catchUp = async () => {
+    await ensureReconciledForRead(fastify.log)
+  }
+  const guarded = [requireApiKey, catchUp]
 
   // OAS仕様書（認証不要。利用者への提供物）
   const openapiPath = fileURLToPath(
@@ -94,7 +94,7 @@ export default async function v1Routes(fastify: FastifyInstance) {
   // 請求データ（請求マイルストン×案件）
   fastify.get<{ Querystring: { projectId?: string } }>(
     '/api/v1/billing',
-    { preHandler: [requireApiKey] },
+    { preHandler: guarded },
     async (req, reply) => {
       const [projectRows, milestoneRows] = await Promise.all([
         db.select().from(projects),
@@ -112,7 +112,7 @@ export default async function v1Routes(fastify: FastifyInstance) {
   // 案件別収支（画面・CSVと同一の算出）
   fastify.get(
     '/api/v1/project-finance',
-    { preHandler: [requireApiKey] },
+    { preHandler: guarded },
     async (_req, reply) => {
       const [
         projectRows,
@@ -217,7 +217,7 @@ export default async function v1Routes(fastify: FastifyInstance) {
   ] as const) {
     fastify.get<{ Querystring: { month?: string; mode?: string } }>(
       path,
-      { preHandler: [requireApiKey] },
+      { preHandler: guarded },
       async (req, reply) => {
         const month = req.query.month ?? currentMonthKey()
         if (!MONTH_PATTERN.test(month)) {
@@ -332,7 +332,7 @@ export default async function v1Routes(fastify: FastifyInstance) {
 
   fastify.get(
     '/api/v1/projects',
-    { preHandler: [requireApiKey] },
+    { preHandler: guarded },
     async (_req, reply) => {
       const { summaries } = await buildProjectSummaries()
       return reply.send({
@@ -343,7 +343,7 @@ export default async function v1Routes(fastify: FastifyInstance) {
 
   fastify.get<{ Params: { id: string } }>(
     '/api/v1/projects/:id',
-    { preHandler: [requireApiKey] },
+    { preHandler: guarded },
     async (req, reply) => {
       const { summaries, projectRows } = await buildProjectSummaries(
         req.params.id,
@@ -402,7 +402,7 @@ export default async function v1Routes(fastify: FastifyInstance) {
   // （ベースライン優先→WBS積み上げ→予算枠フォールバック。非公開の設計文書）
   fastify.get<{ Params: { id: string } }>(
     '/api/v1/projects/:id/evm',
-    { preHandler: [requireApiKey] },
+    { preHandler: guarded },
     async (req, reply) => {
       const [
         projectRows,
@@ -533,7 +533,7 @@ export default async function v1Routes(fastify: FastifyInstance) {
   // アラート一覧（アラートセンター・日次ダイジェストと同一判定）
   fastify.get(
     '/api/v1/alerts',
-    { preHandler: [requireApiKey] },
+    { preHandler: guarded },
     async (_req, reply) => {
       const alerts = await collectServerAlerts(new Date())
       return reply.send({ items: alerts })

@@ -68,7 +68,9 @@ export default async function projectsRoutes(fastify: FastifyInstance) {
     table: projects,
     createSchema: CreateProjectSchema,
     updateSchema: CreateProjectSchema.partial(),
-    beforeCreate: async (data) => {
+    beforeCreate: async (input) => {
+      // systemKind はサーバー（日次の作業記録の再集計）だけが付ける。クライアントの申告は捨てる
+      const { systemKind: _ignored, ...data } = input
       await validateCodeUniqueness(data.code as string)
       // 計画外作業タスク（日次の作業記録の受け皿）は葉のまま保つ。子を足すと、
       // そこへ置いた計画外の実績がアサイン表・WBSの葉の集計から外れる
@@ -86,7 +88,22 @@ export default async function projectsRoutes(fastify: FastifyInstance) {
       }
       return data
     },
-    beforeUpdate: async (id, data) => {
+    beforeUpdate: async (id, input) => {
+      // systemKind は変えさせない（通常のタスクへ戻すと計画外作業タスクが二重に作られ、
+      // 任意のタスクへ付けると進捗の集計から外れる）
+      const { systemKind: _ignored, ...data } = input
+      if (typeof data.parentId === 'string') {
+        const [parent] = await db
+          .select({ systemKind: projects.systemKind })
+          .from(projects)
+          .where(eq(projects.id, data.parentId))
+          .limit(1)
+        if (parent?.systemKind === 'unplanned_work') {
+          throw new CrudValidationError(
+            '自動作成の計画外作業タスクの下へは移動できません',
+          )
+        }
+      }
       // コードが変わる更新のみ検証（既存重複データの無関係な編集をブロックしない）
       if (data.code !== undefined) {
         const [current] = await db

@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify'
 import { CreateAssignmentEntrySchema } from '@/shared/types'
 import type { AuthenticatedUser } from '../../auth/plugin.js'
 import { reconcileOwnedMonthsOfMember } from '../../daily-records/reconcile-triggers.js'
-import { ensureReconciledUpTo } from '../../daily-records/scheduler.js'
+import { ensureReconciledForRead } from '../../daily-records/scheduler.js'
 import { db } from '../../db/client.js'
 import { getClosedMonths } from '../../db/closed-months.js'
 import {
@@ -159,7 +159,7 @@ export default async function assignmentsRoutes(fastify: FastifyInstance) {
     createSchema: CreateAssignmentEntrySchema,
     updateSchema: CreateAssignmentEntrySchema.partial(),
     // 日付が変わっていれば、予定から実績へ変わった分を反映してから返す
-    beforeList: () => ensureReconciledUpTo(),
+    beforeList: () => ensureReconciledForRead(fastify.log),
     beforeCreate: async (data) => {
       const memberId = data.memberId as string
       const monthlyValues = data.monthlyValues as MonthlyValues
