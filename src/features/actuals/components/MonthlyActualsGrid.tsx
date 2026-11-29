@@ -7,6 +7,7 @@ import { AllCommunityModule, ModuleRegistry } from 'ag-grid-community'
 import { AgGridReact } from 'ag-grid-react'
 import { Undo2 } from 'lucide-react'
 import { memo, useCallback, useMemo, useRef } from 'react'
+import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import { gridTheme } from '@/shared/ag-grid-theme'
 import { useGridContext } from '@/shared/hooks/use-grid-context'
@@ -32,6 +33,8 @@ interface MonthlyActualsGridProps {
    * （作業記録が正で、ここで直しても次の集計で上書きされるため）
    */
   dailyManagedMemberIds?: ReadonlySet<string>
+  /** 表示中の月（"YYYY-MM"）。日次管理の行から、その担当者のその月の作業記録へ移るのに使う */
+  month?: string
 }
 
 /** 日次管理の行の状態列に出す文言 */
@@ -96,15 +99,28 @@ const StatusCellRenderer = memo(function StatusCellRenderer(
     onClear: (assignmentId: string) => void
     readOnly: boolean
     dailyManagedMemberIds: ReadonlySet<string>
+    month: string | undefined
   }
   if (context.dailyManagedMemberIds.has(data.memberId)) {
+    const title =
+      'この担当者のこの月の実績は、日次の作業記録から自動で集計されています。修正は作業記録で行います'
+    if (!context.month) {
+      return (
+        <span className="text-xs text-muted-foreground" title={title}>
+          {DAILY_MANAGED_LABEL}
+        </span>
+      )
+    }
+    // 内訳（いつ・何時間）を確かめられるよう、その担当者のその月の日記へ移れるようにする
     return (
-      <span
-        className="text-xs text-muted-foreground"
-        title="この担当者のこの月の実績は、日次の作業記録から自動で集計されています。修正は作業記録で行います"
+      <Link
+        to={`/daily-records?memberId=${data.memberId}&date=${context.month}-01&view=diary`}
+        className="text-xs text-muted-foreground underline underline-offset-2 hover:text-primary"
+        title={title}
+        aria-label={`${DAILY_MANAGED_LABEL}（${data.memberName}さんの作業記録を開く）`}
       >
         {DAILY_MANAGED_LABEL}
-      </span>
+      </Link>
     )
   }
   return (
@@ -164,6 +180,7 @@ export function MonthlyActualsGrid({
   onActualChange,
   readOnly = false,
   dailyManagedMemberIds = NO_MEMBERS,
+  month,
 }: MonthlyActualsGridProps) {
   const gridRef = useRef<AgGridReact<MonthlyActualsRow>>(null)
   const handleClear = useCallback(
@@ -174,8 +191,8 @@ export function MonthlyActualsGrid({
   )
 
   const contextValue = useMemo(
-    () => ({ onClear: handleClear, readOnly, dailyManagedMemberIds }),
-    [handleClear, readOnly, dailyManagedMemberIds],
+    () => ({ onClear: handleClear, readOnly, dailyManagedMemberIds, month }),
+    [handleClear, readOnly, dailyManagedMemberIds, month],
   )
   const context = useGridContext(contextValue, gridRef)
 

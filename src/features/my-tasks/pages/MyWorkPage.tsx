@@ -4,6 +4,7 @@ import { cn } from '@/lib/utils'
 import { InfoTip } from '@/shared/components/InfoTip'
 import { MyWorkTabs } from '@/shared/components/MyWorkTabs'
 import { PageHeader } from '@/shared/components/PageHeader'
+import { Button } from '@/shared/components/ui/button'
 import {
   Card,
   CardContent,
@@ -66,6 +67,17 @@ export function MyWorkPage() {
     () => buildMyWorkOverview({ memberId, projects, assignments, monthKeys }),
     [memberId, projects, assignments, monthKeys],
   )
+  // 今月の実績（人月）。作業記録から集計された値と、月次実績で入力された値。未入力の案件は持たない
+  const actualByProject = useMemo(() => {
+    const result = new Map<string, number>()
+    for (const a of assignments) {
+      if (a.memberId !== memberId) continue
+      const value = a.actualMonthlyValues?.[currentMonth]
+      if (value === undefined) continue
+      result.set(a.projectId, (result.get(a.projectId) ?? 0) + value)
+    }
+    return result
+  }, [assignments, memberId, currentMonth])
   // 稼働上限（未設定は1.00）。担当者マスタを読めないロールでも1.00で表示できる
   const capacity = useMemo(
     () => members.find((m) => m.id === memberId)?.capacityRatio ?? 1,
@@ -110,6 +122,16 @@ export function MyWorkPage() {
             数字は計画の配分（人月）です。配分を変えるのはプロジェクトの担当者（PM）で、この画面は読み取り専用です。上限は自分の稼働上限（
             {capacity.toFixed(2)}人月/月）です。
           </InfoTip>
+        }
+        actions={
+          <>
+            <Button asChild size="sm">
+              <Link to="/daily-records">今日の作業を記録</Link>
+            </Button>
+            <Button asChild size="sm" variant="outline">
+              <Link to="/daily-records?view=diary">今月のまとめ</Link>
+            </Button>
+          </>
         }
       />
 
@@ -167,8 +189,16 @@ export function MyWorkPage() {
                           }}
                         />
                       </div>
-                      <span className="w-12 text-right tabular-nums">
+                      <span className="text-right tabular-nums">
                         {value.toFixed(2)}
+                        {actualByProject.has(row.projectId) && (
+                          <span className="ml-2 text-muted-foreground text-xs">
+                            実績{' '}
+                            {(actualByProject.get(row.projectId) ?? 0).toFixed(
+                              2,
+                            )}
+                          </span>
+                        )}
                       </span>
                     </li>
                   )

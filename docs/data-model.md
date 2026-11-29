@@ -34,6 +34,7 @@ Zodスキーマ定義は `src/shared/types/` に配置。
 | PersonnelPlanEntry | `personnel-plan.ts` | 人員計画（4固定区分） | 同上 |
 | ProjectProgressEntry / ProjectBaseline | `project-progress.ts` `project-baseline.ts` | EVMの進捗率・PV基準線。EVMコアアルゴリズムの説明もここ | [schemas-evm-commerce-actuals](reference/data-model/schemas-evm-commerce-actuals.md) |
 | ChangeRequest / BillingMilestone | `change-request.ts` `billing-milestone.ts` | 変更管理・請求マイルストン | 同上 |
+| DailyRecord | `daily-record.ts` | 日次の作業記録の1枠（postgresモード専用。開始日＋0時からの分・15分刻み・重複不可。メモは本人だけが読める） | [schemas-evm-commerce-actuals](reference/data-model/schemas-evm-commerce-actuals.md) |
 | MonthlyActualsConfirmation / ActualsImportLog / MonthlyCloseEvent | `actuals.ts` | 月次実績の確定・取込履歴・月次締めイベント | 同上 |
 | TaskSyncLog | `task-sync.ts` | 外部完了同期ログ（追記専用） | 同上 |
 | CsvMappingProfile | `csv-mapping.ts` | 汎用CSVマッピングプロファイル | 同上 |

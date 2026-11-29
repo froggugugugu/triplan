@@ -43,8 +43,11 @@ src/
 │   │   │   ├── ProjectPalette.tsx   # 案件の札（ドラッグ元。ボタンとしても押せる）と「他の案件を探す」
 │   │   │   ├── RecordEditDialog.tsx # 作成・変更・削除。重なり・締め済み月は理由を出して保存不可。
 │   │   │   │                          読めないメモは内容を出さず送らない
+│   │   │   ├── DiaryView.tsx        # 日記（日付ごとの読み下し。記録の無い過ぎた平日は「記録なし」にまとめる）
+│   │   │   ├── MonthSummaryCard.tsx # 月のまとめ（案件別の実績の時間・人月換算・計画・これからの予定・未分類）
 │   │   │   └── NoteText.tsx         # メモの表示（http/https だけリンク。HTML として解釈しない）
-│   │   └── utils/               # timeline-layout（配置と、空きへ収める計算）・record-time（日付・時刻・
+│   │   └── utils/               # month-summary（月の案件別集計・日記の行・月の移動）・
+│   │                              timeline-layout（配置と、空きへ収める計算）・record-time（日付・時刻・
 │   │                              絶対軸との行き来）・record-colors（案件色）・note-links（リンクの区間化）
 │   ├── my-tasks/          # マイワーク（/my-work=自分のアサイン、/my-tasks=担当タスク。postgresモード専用）
 │   │   └── pages/         # MyTasksPage（ログインユーザーに紐づく担当者のアサインから

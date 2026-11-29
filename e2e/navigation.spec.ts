@@ -198,6 +198,33 @@ test.describe('Cross-feature Navigation', () => {
     ).toHaveCount(0)
   })
 
+  test('反証: local モードではマイワーク（作業記録）をメニューに出さず、直接開いても記録の画面にならない', async ({
+    page,
+  }) => {
+    const data = buildSeedData()
+    await seedAndNavigate(page, data, '/dashboard')
+    await expect(
+      page.getByRole('heading', { name: 'ダッシュボード' }),
+    ).toBeVisible({ timeout: 10000 })
+    const sidebar = page.locator('[data-tour="sidebar"]')
+    await expect(sidebar.locator('a[href="/my-work"]')).toHaveCount(0)
+    await expect(sidebar.locator('a[href="/daily-records"]')).toHaveCount(0)
+
+    // 作業記録は postgres モード専用。URL を直接開いても案内だけが出る
+    await page.goto('/daily-records')
+    await expect(
+      page.getByText(
+        'ログインユーザーに担当者が紐づいていないため、作業記録を表示できません。',
+      ),
+    ).toBeVisible({ timeout: 10000 })
+    await expect(
+      page.getByRole('region', { name: '案件のパレット' }),
+    ).toHaveCount(0)
+    await expect(
+      page.getByRole('combobox', { name: '表示する担当者' }),
+    ).toHaveCount(0)
+  })
+
   test('ダッシュボードとチーム管理でデータが共有される', async ({ page }) => {
     const monthlyValues: Record<string, number> = {}
     for (let m = 4; m <= 12; m++) {

@@ -160,6 +160,35 @@ CSV取込履歴（P1-a）。**追記専用**（`BudgetAdjustment`と同じパタ
 🔒ヘッダ）／ストア（assignment-store 6アクションの前段ガード）／サーバー（assignmentsルートの
 beforeCreate/beforeUpdate差分判定・beforeDelete）の3層で強制する。
 
+### DailyRecord（`daily-record.ts`）
+
+日次の作業記録の1枠（`/daily-records`。**postgresモード専用**で、localモードの`Database`には持たない）。
+本人が自分の1日を時間軸へ書く。案件のある枠の、計上日が業務日付の今日より前の部分だけが実績になり、
+サーバーが担当者×月ごとに集計して`AssignmentEntry.actualMonthlyValues`へ書く（按分・契機・所有の記録は
+[drizzle.md](drizzle.md) と [validation-rules.md](validation-rules.md)）。
+
+| フィールド | 型 | 備考 |
+| ---------- | -- | ---- |
+| `id` | `uuid` | クライアント生成（楽観的更新） |
+| `memberId` | `uuid` | 枠の持ち主。作成後は変えられない |
+| `projectId` | `uuid \| null` | ルート案件（`level===0`）。`null`は未分類で、実績にも計画外アラートにも数えない |
+| `workDate` | `YYYY-MM-DD` | 開始日（業務タイムゾーンの壁時計） |
+| `startMinute` | `number` | 開始日の0時からの分。15分刻み・0〜1425 |
+| `endMinute` | `number` | 同じ基準の終了。15分刻み・開始より後。**日をまたぐ枠は1440以上**（0時での分割は集計時に導出し、保存しない）。長さは最長31日 |
+| `note` | `string`（4000文字まで・NUL不可）・省略可 | 応答では**読める人（本人と、そのメモを最後に書いた利用者）にだけ入る**。JSONエクスポートには含めない |
+| `canReadNote` | `boolean` | 利用者ごとに違うため応答時に導出する（保存しない） |
+| `enteredByName` / `enteredAsProxy` | `string \| null` / `boolean` | 最後に書いた人と、それが代理入力だったか（サーバーが`req.user`からスタンプ） |
+| `createdAt` / `updatedAt` | `datetime` | `updatedAt`は楽観ロックの期待値 |
+
+派生型: `DailyRecordInput`（書込みの入力）・`DailyRecordPatch`（部分更新。担当者は含まない）・
+`DailyRecordWriteResult`（枠と、同じトランザクションで行われた再集計の結果＝変わったアサイン行・新しく作った
+計画外作業タスク・日次管理の担当者×月の変化）・`DailyManagedMonth`・`UnclassifiedSummaryRow`。
+
+- **同じ担当者の枠は重ならない**（絶対軸の半開区間で判定。接するだけは可）。UI／ストア／サーバー（409）／DBの排他制約の4層
+- 「予定か実績か」「どの月に計上するか」は保存せず、`workDate`・分・業務日付の今日から都度導出する
+- `Project.systemKind: 'unplanned_work'` は、計画の無い案件に時間を付けたときにサーバーが作る「計画外作業」タスクの印
+  （案件ごとに1つ。クライアントの申告は捨てる）
+
 ### TaskSyncLog（`task-sync.ts`）
 
 外部完了同期ログ（P1-c改。非公開の設計文書)。

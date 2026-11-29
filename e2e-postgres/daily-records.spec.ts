@@ -43,6 +43,9 @@ const TODAY = tokyoDate(0)
 const TOMORROW = tokyoDate(1)
 const YESTERDAY = tokyoDate(-1)
 
+/** 過ぎた日の枠に本人が書くメモ（管理職の画面に出ないことを確かめるのにも使う） */
+const PAST_NOTE = '結合試験の不具合を切り分けた'
+
 let partnerMemberId = ''
 let projectId = ''
 
@@ -392,6 +395,92 @@ test.describe('本人（協力会社の担当者）が自分の時間を記録�
     ).toBeCloseTo(0.05, 5)
   })
 
+  test('過ぎた日の枠を直すと月次実績がすぐに変わり、日記で月のまとめとメモを読み返せる', async ({
+    page,
+    request,
+  }) => {
+    await loginAs(page, PERSONAS.partner)
+    await openDay(page, YESTERDAY)
+    const column = dayColumn(page, YESTERDAY)
+    await column
+      .getByRole('button', {
+        name: blockName('9:00〜17:00', PROJECT_LABEL, '実績'),
+      })
+      .press('Enter')
+    const dialog = page.getByRole('dialog')
+    await dialog.locator('#record-end').selectOption(String(15 * 60))
+    await dialog.locator('#record-note').fill(PAST_NOTE)
+    await dialog.getByRole('button', { name: '保存' }).click()
+    await expect(dialog).not.toBeVisible()
+    await expect(
+      column.getByRole('button', {
+        name: blockName('9:00〜15:00', PROJECT_LABEL, '実績'),
+      }),
+    ).toBeVisible()
+
+    // 6時間 = 0.04人月（0.0375 を 0.01 刻みへ丸める）へ、保存と同時に変わっている
+    const api = await adminApi(request)
+    const month = YESTERDAY.slice(0, 7)
+    await expect
+      .poll(async () => {
+        const assignments = (await api.get('/api/assignments')) as Array<{
+          memberId: string
+          actualMonthlyValues: Record<string, number>
+        }>
+        return assignments
+          .filter((a) => a.memberId === partnerMemberId)
+          .reduce((sum, a) => sum + (a.actualMonthlyValues[month] ?? 0), 0)
+      })
+      .toBeCloseTo(0.04, 5)
+
+    // 日記: 月のまとめ（実績の時間・人月換算・計画）と、その日の読み下し
+    await page.getByRole('button', { name: '日記', exact: true }).click()
+    await expect(page).toHaveURL(/view=diary/)
+    const summaryRow = page.getByRole('row', {
+      name: new RegExp(PROJECT_LABEL),
+    })
+    await expect(
+      summaryRow.getByRole('cell', { name: '6時間', exact: true }),
+    ).toBeVisible({ timeout: 15000 })
+    await expect(
+      summaryRow.getByRole('cell', { name: '0.04', exact: true }),
+    ).toBeVisible()
+    await expect(
+      summaryRow.getByRole('cell', { name: '0.50', exact: true }),
+    ).toBeVisible()
+    const diaryDay = page.getByTestId(`diary-day-${YESTERDAY}`)
+    await expect(diaryDay).toContainText('9:00〜15:00')
+    await expect(diaryDay).toContainText(PAST_NOTE)
+
+    const axe = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze()
+    expect(axe.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual(
+      [],
+    )
+
+    // 日付から、その日の時間軸へ移れる
+    await diaryDay.getByRole('button', { name: /の時間軸を開く/ }).click()
+    await expect(page).toHaveURL(new RegExp(`date=${YESTERDAY}`))
+    await expect(page).toHaveURL(/view=day/)
+    await expect(dayColumn(page, YESTERDAY)).toBeVisible()
+  })
+
+  test('自分のアサインから、作業記録と今月のまとめへ移れる', async ({
+    page,
+  }) => {
+    await loginAs(page, PERSONAS.partner)
+    await page.goto('/my-work')
+    await page.getByRole('link', { name: '今月のまとめ' }).click()
+    await expect(page).toHaveURL(/\/daily-records\?view=diary/)
+    await expect(page.getByRole('heading', { name: /のまとめ$/ })).toBeVisible({
+      timeout: 15000,
+    })
+    await page.goto('/my-work')
+    await page.getByRole('link', { name: '今日の作業を記録' }).click()
+    await expect(dayColumn(page, TODAY)).toBeVisible({ timeout: 15000 })
+  })
+
   test('アクセシビリティ: 画面とダイアログに WCAG 2.1 A/AA の違反が無い', async ({
     page,
   }) => {
@@ -564,7 +653,9 @@ test.describe('既存の画面との連携（日次で集計される月の扱�
     await expect(alert).toBeVisible({ timeout: 15000 })
     // 人月と換算時間だけ（金額を出さない）
     // 1時間は 0.01 人月へ丸められ、時間は人月からの逆換算（概算）で出る
-    await expect(alert).toContainText(/0\.01人月（約\d+時間・換算）/)
+    // 1時間は 0.01 人月。小さい値には時間の目安（逆算で粗くなる）を添えない
+    await expect(alert).toContainText('0.01人月')
+    await expect(alert).not.toContainText('換算')
     await expect(alert).not.toContainText('円')
     await alert.click()
     await expect(page).toHaveURL(
@@ -610,6 +701,55 @@ test.describe('既存の画面との連携（日次で集計される月の扱�
       closeDialog.getByText(/E2E高橋（担当者）: 1件・1\.00時間/),
     ).toBeVisible()
     await closeDialog.getByRole('button', { name: 'キャンセル' }).click()
+
+    // 状態列から、その担当者のその月の内訳（日記）へ移れる。本人のメモは出ない
+    await managed
+      .first()
+      .getByRole('link', { name: /日次記録から集計/ })
+      .click()
+    await expect(page).toHaveURL(
+      new RegExp(
+        `/daily-records\\?memberId=${partnerMemberId}&date=${YESTERDAY.slice(0, 7)}-01&view=diary`,
+      ),
+    )
+    await expect(page.getByTestId(`diary-day-${YESTERDAY}`)).toContainText(
+      '9:00〜15:00',
+      { timeout: 15000 },
+    )
+    await expect(
+      page.getByText('メモは本人だけが読めるため、ここには表示されません。'),
+    ).toBeVisible()
+    await expect(page.getByText(PAST_NOTE)).toHaveCount(0)
+  })
+
+  test('アサイン画面の実績モード: 日次で集計される月のセルは編集できない（計画モードでは編集できる）', async ({
+    page,
+    request,
+  }) => {
+    // アサイン画面は、スケジュールのある案件だけ表を出す
+    const api = await adminApi(request)
+    await api.post('/api/scheduleEntries', {
+      projectId,
+      phaseKey: 'design',
+      startDate: `${YESTERDAY.slice(0, 7)}-01`,
+      endDate: TOMORROW,
+    })
+    await page.setViewportSize({ width: 1800, height: 900 })
+    await loginAs(page, PERSONAS.manager)
+    await page.goto(`/assignment?projectId=${projectId}`)
+    const cell = page
+      .locator('.ag-row', { hasText: 'E2E高橋（担当者）' })
+      .locator(`.ag-cell[col-id="month_${YESTERDAY.slice(0, 7)}"]`)
+    await expect(cell).toBeVisible({ timeout: 15000 })
+
+    await page.getByRole('button', { name: '実績', exact: true }).click()
+    await cell.dblclick()
+    await expect(page.locator('.ag-cell-inline-editing')).toHaveCount(0)
+
+    await page.getByRole('button', { name: '計画', exact: true }).click()
+    await cell.dblclick()
+    await expect(page.locator('.ag-cell-inline-editing')).toHaveCount(1)
+    await page.keyboard.press('Escape')
   })
 })
 
@@ -631,4 +771,14 @@ test('画面の記録（スクリーンショット）', async ({ page }) => {
     .press('Enter')
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.screenshot({ path: `${dir}/daily-records-dialog.png` })
+  await page.keyboard.press('Escape')
+  await page.goto(`/daily-records?view=diary&date=${YESTERDAY}`)
+  await expect(page.getByTestId(`diary-day-${YESTERDAY}`)).toBeVisible()
+  await page.screenshot({
+    path: `${dir}/daily-records-diary.png`,
+    fullPage: true,
+  })
+  await page.goto('/my-work')
+  await expect(page.getByRole('link', { name: '今月のまとめ' })).toBeVisible()
+  await page.screenshot({ path: `${dir}/my-work.png`, fullPage: true })
 })

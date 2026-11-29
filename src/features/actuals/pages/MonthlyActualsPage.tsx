@@ -8,6 +8,7 @@ import {
   Plus,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { InfoTip } from '@/shared/components/InfoTip'
 import { PageHeader } from '@/shared/components/PageHeader'
 import { Badge } from '@/shared/components/ui/badge'
@@ -421,6 +422,7 @@ export function MonthlyActualsPage() {
           onActualChange={handleActualChange}
           readOnly={isClosed}
           dailyManagedMemberIds={dailyManagedMemberIds}
+          month={month}
         />
       )}
 
@@ -515,8 +517,13 @@ export function MonthlyActualsPage() {
               <ul className="mt-1 space-y-0.5 text-muted-foreground">
                 {unclassified.map((row) => (
                   <li key={row.memberId}>
-                    {members.find((m) => m.id === row.memberId)?.name ??
-                      '（不明な担当者）'}
+                    <Link
+                      to={`/daily-records?memberId=${row.memberId}&date=${month}-01&view=diary`}
+                      className="underline underline-offset-2 hover:text-primary"
+                    >
+                      {members.find((m) => m.id === row.memberId)?.name ??
+                        '（不明な担当者）'}
+                    </Link>
                     : {row.count}件・{(row.minutes / 60).toFixed(2)}時間
                   </li>
                 ))}
