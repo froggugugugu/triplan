@@ -1,4 +1,13 @@
-# データモデル
+---
+type: document
+title: "データモデル"
+description: "エンティティと型定義ファイルの索引、フィールド仕様リファレンスへの案内、データモデル共通の原則。"
+tags: [index, developer, data-model, zod, schema]
+status: stable
+sources:
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
+---
 
 > **このファイルは毎セッション常時ロードされる。** 索引と要約だけを置き、非空行300行以内を保つ。
 > 機能の経緯・設計判断・フィールド仕様などの詳細は `docs/reference/` 配下へ書き、ここからは1行で参照する。
@@ -26,8 +35,8 @@ Zodスキーマ定義は `src/shared/types/` に配置。
 | WbsSettings / EffortColumn / WbsSettingsEntry | `wbs-settings.ts` | WBS工数列設定（案件×1レコード） | 同上 |
 | WbsTemplate / DocumentTemplate | `wbs-template.ts` `document-template.ts` | テンプレートのストック | 同上 |
 | TechTag / TechTagCategory / TechTagSubCategory | `tech-tag.ts` `tech-tag-category.ts` | 技術タグマスタ | 同上 |
-| 認証関連（UserRole・Permission・AuthUser） | `auth.ts` | postgresモード専用のロール・権限 | 同上 |
-| Snapshot | `snapshot.ts` | 全データのスナップショット履歴（最大20件） | 同上 |
+| 認証関連（UserRole・Permission・AuthUser・SsoProviderConfig） | `auth.ts` | postgresモード専用のロール・権限・SSOプロバイダ設定 | 同上 |
+| SnapshotEntry / SnapshotHistory | `snapshot.ts` | 全データのスナップショット履歴（最大20件） | 同上 |
 | DivisionBudget / BudgetBreakdown / BudgetAdjustment | `budget.ts` | 部門予算・内訳・その他予算変更 | [schemas-budget](reference/data-model/schemas-budget.md) |
 | AiUsageProvider / AiUsageEntry / AiUsageMemberAllocation / ExchangeRateEntry | `budget.ts` | AI利用費（＄建て）・為替レート履歴 | 同上 |
 | SaasContract | `budget.ts` | SaaS契約 | 同上 |
@@ -61,4 +70,4 @@ Zodスキーマ定義は `src/shared/types/` に配置。
 - **計画（`monthlyValues`）は0.0〜1.0、実績（`actualMonthlyValues`）は0以上・上限なし**。未入力の実績はキー自体を持たず「計画どおり」として扱う
 - **締め済み月は計画・実績とも変更不可**（UI／ストア／サーバーの3層で強制）
 - **`Create*Schema`にdatetime文字列を含むエンティティをtimestamp列へ入れるときは、サーバーの`beforeCreate`でDateへ変換する**
-- appSettingsへフィールドを追加するときは6箇所をセットで更新する（`docs/development-patterns.md` §10の索引から「ストア・永続化」を参照）
+- appSettingsへフィールドを追加するときは6箇所をセットで更新する（[reference/patterns/pitfalls-stores-persistence.md](reference/patterns/pitfalls-stores-persistence.md) を参照）

@@ -1,8 +1,19 @@
-# 過去の問題事例: UI・AG Grid・スタイル
+---
+type: document
+title: "過去の問題事例: UI・AG Grid・スタイル"
+description: "AG Grid（valueSetter・列仮想化・行ID・ツリー）・ダークモードと色トークン・Radix Dialog・アクセシビリティなど、UIとスタイルで実際に踏んだ問題と対策の事例表。"
+tags: [reference, patterns, pitfalls, ui, ag-grid, dark-mode, accessibility]
+status: stable
+sources:
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
+---
 
 > [`docs/development-patterns.md`](../../development-patterns.md) から分割した詳細リファレンス。常時ロードされないため、必要なときにこのファイルを直接Readする。
 
 新しい事例は表の末尾へ追記する（問題｜原因｜対策）。分野が合わなければ他の`pitfalls-*.md`へ。
+
+## 事例一覧
 
 | 問題 | 原因 | 対策 |
 | ---- | ---- | ---- |

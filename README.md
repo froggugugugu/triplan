@@ -55,6 +55,8 @@ graph LR
 - **リソース配分** — タスク×担当者×月のアサイン（計画0.0〜1.0人月）、稼働率上限・契約範囲の検証
 - **予算管理** — 部門予算・案件概算（工数×単価×係数）・AI利用費・SaaS費用・人員計画の予実
 - **入力させないEVM** — PV=計画の凍結、EV=WBS完了（外部ツールから自動同期可）、AC=アサイン表＋月次実績。3指標とも手入力ゼロで自動導出
+- **健全性の俯瞰と見積** — 案件ごとのプロジェクトサマリー、全案件を健全性の悪い順に並べるポートフォリオ、リスク登録簿、見積の記録
+- **組織設計の試算** — 案の中で担当者を動かし、指標を現組織と比較（本番の組織は変えない）
 - **商流管理** — 受注額・請求マイルストン（検収→請求→入金）・変更管理（CR承認で受注額/納期を自動反映）
 - **月次実績と締め** — 実績の確認・修正・確定（CSV取込対応）、締め済み月のハードロック＋監査イベント
 - **外部完了同期** — Backlog/Asana/Jiraとの連携CSV・Webhook受信でWBS完了チェックを自動化
@@ -68,8 +70,11 @@ graph LR
 | --- | --- |
 | [プロジェクト管理の基礎](docs/guide/project-management.md) | 管理をしたことがない方へ。QCD（品質・コスト・納期）と人・モノ・金の関係、管理の基本サイクル、よくある失敗（ツールの操作は出てきません） |
 | [triplanの使い所](docs/guide/concept.md) | 何をして何をしないツールか、向いている場面、導入の段取り |
-| [利用ガイド](docs/guide/index.md) | 画面ごとの使い方（GitHub Pages対応。リポジトリ設定 → Pages → `main` ブランチ `/docs` を指定すると公開できます） |
-| [docs/](docs/) | 開発者向けリファレンス（ルーティング・ストア・スキーマ・開発パターン） |
+| [利用ガイド](docs/guide/overview.md) | 全体の流れと月次運用サイクル。画面ごとの使い方は章別ページ（[はじめかた](docs/guide/getting-started.md) ほか `docs/guide/` 配下） |
+| [開発者向けリファレンス](docs/index.md) | 入口は [project.md](docs/project.md)・[architecture.md](docs/architecture.md)・[data-model.md](docs/data-model.md)・[development-patterns.md](docs/development-patterns.md) の4ファイル。詳細は `docs/reference/` 配下（ルーティング・ストア・スキーマ・開発パターン） |
+| [工程別ドキュメントの対応表](docs/ipa/document-map.md) | IPA の公開資料に基づく工程別ドキュメント（`docs/ipa/`）の一覧 |
+
+`docs/` は Backstage TechDocs（MkDocs）の入力にもなっています（設定はリポジトリ直下の `mkdocs.yml` と `catalog-info.yaml`）。書式とリンクの検査は `npm run docs:check`、目次の作り直しは `npm run docs:index` です。
 
 ## クイックスタート（localモード・DB不要）
 
@@ -202,10 +207,11 @@ docker compose --env-file deploy/prod.env -f docker-compose.prod.yml up -d --bui
 | --- | --- |
 | `npm run dev` | 開発サーバー起動（HMR） |
 | `npm run build` | 型チェック + 本番ビルド |
-| `npm run check` | Biome Check（Lint + Format） |
+| `npm run check` | Biome Check（Lint + Format、自動修正あり） |
 | `npm run test:run` | ユニットテスト一回実行 |
 | `npm run test:coverage` | カバレッジ付きテスト |
-| `npm run e2e` | Playwright E2E（ポート競合時は `E2E_PORT=5273 npm run e2e`） |
+| `npm run e2e` | Playwright E2E（localモード。ポート競合時は `E2E_PORT=5273 npm run e2e`） |
+| `npm run e2e:postgres` | postgresモードのブラウザE2E（Docker必須） |
 | `npm run depcruise` | レイヤー依存方向チェック |
 | `npm --prefix server run test:run` | サーバーテスト（Testcontainers使用、Docker必須） |
 
@@ -221,22 +227,31 @@ docker compose --env-file deploy/prod.env -f docker-compose.prod.yml up -d --bui
 
 ```text
 src/                    # クライアント（React + Vite）
-├── features/           # 機能別モジュール（Feature-Sliced Design）
+├── features/           # 機能別モジュール（Feature-Sliced Design）。主なもの:
 │   ├── projects/       # プロジェクト・WBS・EVM・商流・完了同期
 │   ├── assignment/     # アサイン（タスク×担当者の月次配分）
+│   ├── schedule/       # スケジュール（ガント）・工程定義
 │   ├── actuals/        # 月次実績・CSV取込・締め
+│   ├── daily-records/  # 日次の作業記録（postgresモード）
+│   ├── my-tasks/       # マイワーク・自分の担当タスク（postgresモード）
 │   ├── budget/         # 予算管理（部門・AI利用費・SaaS・人員計画）
+│   ├── estimates/      # 見積
 │   ├── statements/     # 月次明細（協力会社支払・発注元向け）
 │   ├── team/           # チーム（組織階層・スキル）
+│   ├── org-design/     # 組織設計の試算
 │   ├── dashboard/      # ダッシュボード・アラートセンター
-│   └── reports/        # CSVレポート・データ管理
+│   ├── reports/        # CSVレポート
+│   └── admin/          # 管理画面（全社設定・データ管理・ユーザー管理ほか）
 ├── shared/             # 共通コンポーネント・型（Zod）・ユーティリティ
 ├── infrastructure/     # DataAdapter（localStorage / PostgreSQL API）
 └── stores/             # Zustand ストア
 
 server/                 # APIサーバー（Fastify + Drizzle、postgresモード用）
 docs/                   # 開発者向けドキュメント + 利用ガイド（docs/guide/）
-e2e/                    # Playwright E2E
+e2e/                    # Playwright E2E（localモード）
+e2e-postgres/           # Playwright E2E（postgresモード）
+scripts/                # 起動（dev-postgres.sh）・ドキュメント検査などのスクリプト
+docker/ deploy/         # 本番用Dockerfile・nginx設定／本番用の環境変数ひな形
 ```
 
 ## リリースと配布

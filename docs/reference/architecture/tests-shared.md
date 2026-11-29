@@ -1,4 +1,13 @@
-# テスト一覧: 共有レイヤー
+---
+type: document
+title: "テスト一覧: 共有レイヤー"
+description: "src/shared/（types・utils・hooks・components・data）のテストに加え、DataAdapterの契約テスト・一部のストアテスト・CSSトークンのテストについて、配置先・検証対象・反証ケースを一覧にする。"
+tags: [reference, architecture, testing, vitest, shared, data-adapter]
+status: stable
+sources:
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
+---
 
 > [`docs/architecture.md`](../../architecture.md) から分割した詳細リファレンス。常時ロードされないため、必要なときにこのファイルを直接Readする。
 
@@ -45,9 +54,9 @@
 | `csv-mapping.test.ts`         | `shared/types/__tests__/`             | CsvMappingProfileスキーマ（direction定義外拒否・header空/order負数拒否・DatabaseSchema後方互換） |
 | `GettingStartedCard.test.tsx` | `shared/components/__tests__/`        | 「はじめに」カード。空データで表示・開始ボタンでウィザードが開く・デモ試用中の切替ラベル。**反証**: 業務データが1件でもあれば表示しない／閉じると永続化され再レンダーでも出ない／デモ試用中でも閉じた後は表示しない |
 | `SetupWizardDialog.test.tsx`  | `shared/components/__tests__/`        | 初期設定ウィザード（実ストア＋実LocalJsonAdapter）。完走で部門・課・担当者・プロジェクト＋標準テンプレートが作成され担当部門が自動設定される。**反証**: 実データありでデモボタン非表示（誤爆上書き防止）／全スキップで何も作らない／プロジェクト名空白のみは作成しない／本番切り替えはキャンセルでデータ不変・確定で全削除＋demoDataActive解除＋基本設定へ／単価未入力の担当者は0円履歴を作らない |
-| `wbs-template-apply.test.ts`  | `shared/utils/__tests__/`             | WBSテンプレート一括適用（元features/projects/utils/__tests__/wbs-template.test.tsから移設。テスト内容は不変） |
-| `project-code-generator.test.ts` | `shared/utils/__tests__/`          | プロジェクトコード自動採番（元features/projects/utils/__tests__/code-generator.test.tsから移設。テスト内容は不変） |
-| `demo-data.test.ts`           | `shared/data/__tests__/`              | デモデータ生成（元features/reports/data/__tests__/から移設。テスト内容は不変） |
+| `wbs-template-apply.test.ts`  | `shared/utils/__tests__/`             | WBSテンプレート一括適用（applyWbsTemplate。元features/projects/utils/__tests__/wbs-template.test.tsから移設）。全ノード数分addProjectが呼ばれること・トップレベル工程がlevel+1で作成されること・UT/ITa/ITb/負荷試験の孫ノード（方針/計画/実施/報告、level+2）・リーフは完了条件を持ち親ノードは持たないこと・カスタムテンプレート指定・2回適用時のコード重複なし反証 |
+| `project-code-generator.test.ts` | `shared/utils/__tests__/`          | プロジェクトコード自動採番（元features/projects/utils/__tests__/code-generator.test.tsから移設） |
+| `demo-data.test.ts`           | `shared/data/__tests__/`              | デモデータ生成（元features/reports/data/__tests__/から移設）。EVM用: ルートプロジェクトへのdivisionId決定論的ローテーション割り当て・ProjectProgressEntry週次進捗率サンプル生成、所属会社（Company・Member.companyId/contractUnitPriceHistory）、システム設定（estimatedUnitPrice/defaultCoefficient/projectCoefficients/exchangeRateHistory）、部門予算一式（DivisionBudget・BudgetBreakdown・実績明細・BudgetAdjustment増減両区分）、AI利用費（AiUsageEntry・AiUsageMemberAllocation）、SaaS契約、人員計画4区分、スキル評価・成長ロードマップ目標の生成・整合性検証を含む |
 | `budget-utils.test.ts`      | `shared/utils/__tests__/`               | 売上予算・見込売上・適用単価・プロパー人件費・超概算額・SaaS年間コスト計算・案件概算予算額(calcProjectEstimateBudget(s))・為替レート適用値取得(getApplicableExchangeRate)・＄→万円換算(convertUsdToManYen)・全部門横断集計(sumAcrossDivisions、)・契約単価対象範囲判定(isMonthWithinContractRange、境界値・undefined/空配列の反証含む)・メンバー編集時の新規範囲外アサイン検出(getNewlyOutOfRangeAssignmentMonths、既存不整合除外の反証含む、) |
 | `allocation-input-utils.test.ts` | `shared/utils/__tests__/`          | 月次配分値入力のパースコア（parseAllocationInput）。全角変換・空文字=0・負値/非数値=null・0.01丸め。**反証**: maxを指定しない場合は1超も受け付ける（実績は上限でブロックしない）／max=1指定時は1.01でnull（計画の既存挙動）・丸めでmax以下に収まる境界値（P1-a） |
 | `task-sync.test.ts`         | `shared/types/__tests__/`               | TaskSyncLogスキーマ（channel/source空文字拒否・skippedReasons100件上限・DatabaseSchema統合）・Projectの外部参照フィールド受理と後方互換 |
@@ -81,3 +90,12 @@
 | `persistence-error.test.ts` | `stores/__tests__/`                     | 読み取り403の判定と**localStorage容量上限の判定**（`isStorageQuotaError`＝QuotaExceededError/NS_ERROR_DOM_QUOTA_REACHEDのみtrue。**反証**: 他のエラーを容量問題と誤診しない）と**楽観ロックの競合判定**（`isConflictError`＝412のみtrue・**409（unique制約違反）と混同しない**／`describeSaveFailure`＝競合時だけ再読込を促す文言へ差し替え、**それ以外はfallbackをそのまま返す**＝本物の障害の原因表示を独自の定型文で覆い隠さない）。**反証**: 400/401/404/409/500等は通知対象として残す（本物の障害を隠さない）／ApiError以外（ネットワーク断・statusプロパティだけ持つ別物）をtrueにしない |
 | `auth-store.test.ts`        | `stores/__tests__/`                     | login/logout/restoreSession。アクセストークンがメモリ上のみに保持されること、ログアウトAPI失敗時もローカル状態は必ずクリアされる反証、**restoreSessionのsingle-flight**（同一tick内2回呼び出しでfetch1回のみ・敗者の401がauthenticatedを上書きしない・完了後の再呼び出しは新規リフレッシュを実行する＝永続抑止でない反証。リフレッシュトークンローテーション競合によるセッション喪失バグの回帰テスト、で発見）含む |
 | `daily-records-api.test.ts` | `infrastructure/adapters/__tests__/` | 日次の作業記録の通信口（PostgresApiAdapter.dailyRecords）。一覧のクエリ組立て・作成時のクライアントid・変更時の `X-Expected-Updated-At`・削除が本文つきで再集計結果を返す・日次管理の月と未分類集計のパス。**反証**: 400／403／409／412 をステータスと文言つきのエラーとして投げる／指定が無ければidもヘッダーも送らない／local モードのアダプタは通信口を持たない |
+| `EvmPanel.test.tsx` | `shared/components/__tests__/` | EVMパネル（`EvmPanel`）。入力対象案件があればフォームと入力担当の注記を表示・チャート対象が1件ならセレクタなしでグラフ・複数なら表示案件セレクタ・週次入力フォームの送信で`setWeeklyProgress`が呼ばれる。**反証**: 入力対象案件が0件（ScheduleEntryなし）なら案内メッセージのみ／進捗率が未入力の案件はチャート対象外で案内を出す／対象案件を選ばないまま送信しても`setWeeklyProgress`は呼ばれない |
+| `Layout.test.tsx` | `shared/components/__tests__/` | 業務画面のレイアウト（`Layout`）。マウント時に`loadBudgetData`を呼びbudget-storeを事前にハイドレート・管理画面への入口から`/admin/settings`へ遷移・プロジェクト単位の画面はサイドバーに並べずワークスペース1項目に集約・WBSなど配下の画面ではワークスペースを現在地として示す。**反証**: 設定値を直接編集する入力欄は置かない |
+| `use-can-proxy-daily-records.test.ts` | `shared/hooks/__tests__/` | 日次の作業記録の代理入力の可否（`useCanProxyDailyRecords`）。admin・managerは可、editor・viewer・partnerは不可。**反証**: 未ログインはフェイルクローズで不可／localモードではadmin相当でも対象外（false） |
+| `daily-record.test.ts` | `shared/types/__tests__/` | 日次の作業記録のスキーマ。定数（15分刻み・1日1440分・既定1時間・メモ4000文字・上限31日）・`DailyRecordInputSchema`（未分類＝projectId null・24:00ちょうどの終了・日またぎ・長さちょうど31日を受理）・`DailyRecordSchema`（メモが欠落した応答も受理）・既存スキーマとの後方互換（`systemKind`なしのProject・`dailyRecords`なしのDatabase）。**反証**: 31日を15分でも超える枠／15分刻みでない開始・終了／開始が1440以上・負／終了が開始以下／メモ4001文字／存在しない日付を拒否する／`DailyRecordExportSchema`はメモと`canReadNote`を出力から落とす／`systemKind`の未知の値は拒否する |
+| `project-baseline.test.ts` | `shared/types/__tests__/` | `ProjectBaselineSchema`（必須フィールド・配分率が空でも可・`CreateProjectBaselineSchema`はidを要求しない）と`DatabaseSchema`の`projectBaselines`（持たない既存データもパースできる）。**反証**: versionが0以下・非整数／approvedAtがYYYY-MM-DD形式でない／reasonが空文字・200文字超／bacAmountが負値／月次計画コストに負値、を拒否する |
+| `theme-color.test.ts` | `shared/types/__tests__/` | `ThemeColorSchema`（単一HEX文字列＝後方互換とlight/darkオブジェクトを受理。無効なHEX・3桁HEX・lightのみ・darkのみは拒否）・`getThemeColor`（テーマ別の色・systemはprefers-color-schemeに従う）・`migrateToThemeColor`・`adjustBrightnessForDark`（無効な色はそのまま返す） |
+| `wbs-settings.test.ts` | `shared/types/__tests__/` | `createDefaultWbsSettings`の既定値（工数列10列・最初の3列が有効・列IDは`effort-1`〜`effort-10`・orderは0〜9・表示名「区分」・レベル別背景色と工数列の背景色・lastModified） |
+| `man-month-utils.test.ts` | `shared/utils/__tests__/` | 工数値→人月の換算（`convertToManMonths`、0.01刻み）。人月はそのまま・人日は月の稼働日数で割る・時間は1日の時間と月の稼働日数で割る・1人月超も上限なく換算。境界値: 月150時間は0.9375→0.94／15分（0.25時間）は0.00に丸まる |
+| `index-css-tokens.test.ts` | `src/__tests__/` | 日次の作業記録の案件色トークン（`--color-record-1`〜`6`）。`src/index.css`の4箇所（`@theme`・`prefers-color-scheme: dark`・`:root.dark`・`:root.light`）すべてに6色が定義され、その箇所の文字色とのコントラストが4.5以上であること |

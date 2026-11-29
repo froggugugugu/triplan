@@ -3,11 +3,13 @@ type: document
 title: 見積と不確実性コーン
 description: 簡易ファンクションポイントで超概算を出し、段階ごとに見積を記録して、実績と比べて次の見積へ戻す運用。
 tags: [guide, estimation, function-point, cone-of-uncertainty]
-status: active
+status: stable
 sources:
-  - 実装コード（2026-09-05時点）
-  - Boehm, B. (1981). Software Engineering Economics ／ McConnell, S. (2006). Software Estimation
-  - NESMA 概算法・推定法（Indicative / Estimated Function Point Count）
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+    title: "src/features/estimates/・src/shared/utils/uncertainty-cone.ts・function-point-utils.ts・src/features/admin/pages/SystemSettingsPage.tsx"
+  - resource: "Boehm, B. (1981). Software Engineering Economics ／ McConnell, S. (2006). Software Estimation"
+  - resource: "NESMA 概算法・推定法（Indicative / Estimated Function Point Count）"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
 ---
 
 ## この画面で何ができるか

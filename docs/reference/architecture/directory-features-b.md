@@ -1,4 +1,13 @@
-# ディレクトリ構成: `src/features/`（tech-tags〜admin）
+---
+type: document
+title: "ディレクトリ構成: src/features/（tech-tags〜admin）"
+description: "src/features/ のうち tech-tags・dashboard・guide-tour・daily-records・my-tasks・org-design・estimates・document-templates・statements・reports・landing・auth・admin の各ディレクトリにあるコンポーネント・ページ・ユーティリティの役割を一覧する。"
+tags: [reference, architecture, directory-structure, features, frontend, admin]
+status: stable
+sources:
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
+---
 
 > [`docs/architecture.md`](../../architecture.md) から分割した詳細リファレンス。常時ロードされないため、必要なときにこのファイルを直接Readする。
 
@@ -10,7 +19,7 @@ src/
 │   ├── tech-tags/         # 技術タグ管理（カテゴリ/サブカテゴリ対応）
 │   │   ├── components/    # TechTagDialog
 │   │   ├── pages/         # TechTagsPage
-│   │   └── utils/         # リエクスポート: tech-tag-master, tag-filter
+│   │   └── utils/         # tech-tag-master（`shared/data/tech-tag-master`のリエクスポートのみ。タグ検索は各画面が`shared/utils/tag-filter`を直接importする）
 │   │
 │   ├── dashboard/         # ダッシュボード（チャート・サマリー・EVM）
 │   │   ├── components/    # AlertCenter（散在する警告判定を集約し重大度順に一覧表示。納期超過/遅延予測/
@@ -50,9 +59,23 @@ src/
 │   │                              timeline-layout（配置と、空きへ収める計算）・record-time（日付・時刻・
 │   │                              絶対軸との行き来）・record-colors（案件色）・note-links（リンクの区間化）
 │   ├── my-tasks/          # マイワーク（/my-work=自分のアサイン、/my-tasks=担当タスク。postgresモード専用）
-│   │   └── pages/         # MyTasksPage（ログインユーザーに紐づく担当者のアサインから
+│   │   └── pages/         # MyWorkPage（/my-work。マイワークの入口「自分のアサイン」。本人のアサインを
+│   │                        案件別・月別に俯瞰する。金額を表示しない・読み取り専用。「今月」はマウント時に一度だけ確定）,
+│   │                        MyTasksPage（ログインユーザーに紐づく担当者のアサインから
 │   │                        今年度に配分のあるタスクを期日順に一覧。金額を一切表示しない
 │   │                        ＝partnerにも開ける。未紐づけユーザーには案内を表示）
+│   │
+│   ├── org-design/        # 組織設計の試算（/org-design）。本番の課・所属は読むだけで、案（スナップショット）の中だけで人を動かす
+│   │   ├── pages/         # OrgDesignPage（案の作業コピーを編集し「保存」で案へ書き戻す＝D&Dのたびには保存しない。
+│   │   │                    編集可否はdata:write、担当者の希望の読み込み・表示はpeople:sensitive-readで判定）
+│   │   ├── components/    # TeamColumn（チーム1列。指標・担当範囲の編集・改名・削除。担当者カードを落とせる列DropLane
+│   │   │                    （チーム・未配置で共通）も同ファイル）,
+│   │   │                    MemberCard（担当者カード。react-dndのドラッグ元＝MEMBER_CARD_TYPEと、
+│   │   │                    「移動先」セレクタ（未配置はUNPLACED_VALUE）の両方で移動できる）,
+│   │   │                    ComparisonTable（現組織と案をチーム単位で比較。差分は記号▲▼±で示し色だけに頼らない）
+│   │   └── utils/         # org-design-view（画面の表示整形と案の編集操作・純関数。formatUtilization・formatDelta・
+│   │                        groupTeamsByDivision・addTeam・renameTeam・updateTeamScopeほか。不正な入力のときは
+│   │                        受け取った案をそのまま返す。指標の計算そのものは`shared/utils/org-design-utils`）+ __tests__/
 │   │
 │   ├── estimates/         # 見積（/estimates、非公開の設計文書）。
 │   │   │                    1案件フォーカスで記録／コーン／振り返りの3タブ。金額を持つためルート側で
@@ -75,26 +98,30 @@ src/
 │   │                        「最新版を取り消す」（確認ダイアログ）「実績を記録」・WBS/サマリーへの相互リンク。
 │   │                        実績の基準日はマウント時に一度だけ確定）+ __tests__/
 │   │
-│   ├── document-templates/ # ドキュメントテンプレート管理（/document-templates）
+│   ├── document-templates/ # ドキュメントテンプレート管理（/admin/document-templates。旧URL /document-templates は転送）
 │   │   └── pages/         # DocumentTemplatesPage（IPA準拠の標準テンプレート33件を初回シード。
 │   │                        一覧（工程ラベル付きセレクタ）・新規作成（OKF準拠の初期本文）・
 │   │                        名称/工程/説明/本文（マークダウン）のblur即時保存・削除・.mdダウンロード）
 │   │
 │   ├── statements/        # 月次明細（/statements。単価の二重管理を2方向の帳票に写す）
-│   │   ├── pages/         # StatementsPage（対象月セレクタ・計画/実績トグル・タブ2面・CSV出力。
+│   │   └── pages/         # StatementsPage（対象月セレクタ・計画/実績トグル・タブ2面・CSV出力。
 │   │   │                    協力会社への支払=会社→人→PJコード（契約単価×配分、単価0行は入力漏れとして
 │   │   │                    警告色）／発注元向け=案件→会社→人（見積単価×配分、発注元名表示））
-│   │   └── utils/         # statement-utils（buildPartnerPaymentLines=協力会社のみ・契約単価のみで
-│   │                         フォールバックなし／buildClientStatementLines=全メンバー・見積単価／
-│   │                         CSV行構築・合計。純粋関数）
-│   ├── reports/           # レポート出力（CSV）・スナップショット・データ管理
+│   │                        行の構築は`shared/utils/statement-utils`（buildPartnerPaymentLines=協力会社のみ・
+│   │                        契約単価のみでフォールバックなし／buildClientStatementLines=全メンバー・見積単価／
+│   │                        CSV行構築・合計。純粋関数）。このfeatureにutils/は無い
+│   │
+│   ├── reports/           # レポート出力（CSV）
 │   │   ├── components/    # CsvReportExport（案件別収支表・要員別稼働表・部門予算予実表の3帳票を
 │   │   │                    UTF-8 BOM付きCSVでダウンロード。行データ構築はutils/report-csv.tsが担い、
-│   │   │                    本コンポーネントはストアからの入力集めとBlobダウンロード発火のみ）,
-│   │   │                    DataExport, SnapshotHistory
+│   │   │                    本コンポーネントはストアからの入力集めとBlobダウンロード発火のみ）。
+│   │   │                    DataExport・SnapshotHistoryは`shared/components/`にあり、DataManagementPage（/admin/data）が使う
 │   │   ├── utils/         # report-csv（3帳票の行データ構築。既存の算出ロジック（概算予算・損益・
 │   │   │                    進捗率・アサイン集計）を再利用し画面表示と同じ数値を保証する純粋関数）
 │   │   └── pages/         # ReportsPage
+│   │
+│   ├── landing/           # ランディングページ（/）
+│   │   └── pages/         # LandingPage（サイドバーなし＝Layoutの外側のルート。コンセプト図ConceptDiagramを同ファイルに持つ）
 │   │
 │   ├── auth/              # 認証（postgresモード専用。localモードでは未使用）
 │   │   ├── components/    # RequireAuth（ルートガード。localモードでは常にパススルー、requiredRole propで
@@ -112,7 +139,9 @@ src/
 │       │                    api-keys-api（APIキー管理API。平文キーは発行レスポンス
 │       │                    でのみ得られる・openApiSpecUrl=OAS仕様書URL）,
 │       │                    audit-logs-api（監査証跡の参照API。読み取りのみで
-│       │                    書き込み関数を持たない＝改ざんの経路を作らない）
+│       │                    書き込み関数を持たない＝改ざんの経路を作らない）,
+│       │                    sso-providers-api（SSOプロバイダ設定API。listSsoProviders・updateSsoProvider＝
+│       │                    `/api/sso-providers`の取得と更新）
 │       ├── components/    # MasterCsvImportCard（マスタCSV一括登録。3種の
 │       │                    列一覧（COLUMN_SPECSを読むのでテンプレートと必ず一致）＋
 │       │                    テンプレートDL＋取込。突合・適用はshared/utilsの純関数へ委譲し、
@@ -133,7 +162,11 @@ src/
 │       │                    いきなり「権限がありません」に落とさず/admin/companiesへ送る）,
 │       │                    CreateUserDialog, NotificationChannelDialog（追加・編集。プロバイダ別
 │       │                    フィールド切替＝chatworkはAPIトークン+ルームID/他はWebhook URL。
-│       │                    編集時の空欄=変更なし）
+│       │                    編集時の空欄=変更なし）,
+│       │                    OrgLabelsSettingCard（組織階層の呼称＝第1階層・第2階層の表示名の設定。入力欄から
+│       │                    離れたときに2つまとめて保存する。SystemSettingsPageに載る）,
+│       │                    SsoProviderCard（SSOプロバイダ1件分の設定フォーム。有効/無効・クライアントID・
+│       │                    クライアントシークレット・テナントID（showTenantId時）・リダイレクトURI。保存はonSaveへ委譲）,
 │       │                    ExternalToolConnectionDialog（接続の追加・編集。ツール別フィールド
 │       │                    切替＝Backlog/JiraはURL・Jiraはメール。編集時のトークン空欄=変更なし）,
 │       │                    ExternalToolTargetDialog（起票先設定。保存済みトークンで
@@ -147,6 +180,8 @@ src/
 │                            /dashboardへ遷移する（本体はDashboardPageがマウントするため））,
 │                            DataManagementPage（/admin/data。DataExport・SnapshotHistoryを載せる）,
 │                            UserManagementPage（ユーザー一覧・追加・ロール変更・有効/無効化）,
+│                            SsoSettingsPage（/admin/sso-settings。admin限定・postgresモードのみ。SSOプロバイダの
+│                            接続情報の登録・保存のみを行う。OIDC認可コードフローは未実装とソースコメントに明記）,
 │                            AuditLogsPage（/admin/audit-logs。変更履歴の閲覧＋
 │                            保持管理（総件数・最古日時の表示、期間を選んで一括パージ。
 │                            確認ダイアログ必須）。

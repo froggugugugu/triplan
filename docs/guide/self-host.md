@@ -3,9 +3,11 @@ type: document
 title: 本番セルフホスト手順
 description: Docker Composeでweb（クライアント）・APIサーバー・PostgreSQLの3コンテナを立ち上げ、チームで使える本番構成を運用する手順。バックアップ・更新・トラブルシュートを含む。
 tags: [guide, self-host, docker, operations]
-status: active
+status: stable
 sources:
-  - docker-compose.prod.yml / docker/ 配下（2026-08-23時点）
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+    title: "docker-compose.prod.yml・docker/（server.Dockerfile・client.Dockerfile・nginx.conf）・deploy/env.example・server/src/env.ts・server/src/scripts/create-admin.ts"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
 ---
 
 ## この手順でできること
@@ -49,6 +51,15 @@ openssl rand -hex 32
 | `CORS_ORIGIN` | 公開オリジン。既定 `http://localhost:8080`。ドメインを当てる場合はそのURL |
 | `WEB_PORT` | 公開ポート（既定8080） |
 
+次は任意です（使う機能があるときだけ設定します）。
+
+| 変数 | 説明 |
+| --- | --- |
+| `TASK_WEBHOOK_SECRET` | 外部ツールの完了同期Webhookの認証用（16文字以上。未設定なら受信は無効。[外部ツール連携](integration.md)） |
+| `ASANA_ACCESS_TOKEN` | AsanaのWebhookを受けるときのタスク詳細取得用 |
+| `NOTIFY_DIGEST_TIME` | 日次ダイジェストの送信時刻（`HH:MM`。未設定なら送信しない） |
+| `APP_TIME_ZONE` | 業務タイムゾーン（IANA名。既定 `Asia/Tokyo`）。作業記録の「今日」と、予定が実績へ変わる日付の変わり目を決めます。`deploy/env.example` には載っていないため、変える場合は行を追加します |
+
 `deploy/prod.env` はgit管理外です（誤ってコミットされない構成になっています）。
 
 ### 2. ビルドして起動する
@@ -74,7 +85,12 @@ docker compose --env-file deploy/prod.env -f docker-compose.prod.yml \
 ```
 
 `http://localhost:8080` を開き、このアカウントでログインできれば完了です。
-以降のユーザー追加は画面（管理画面 → ユーザー管理）から行えます。
+以降のユーザー追加は画面（管理画面 →「ユーザー」）から行えます。
+
+- `--role=<ロール>` を付けるとadmin以外のロールで作成できます（既定はadmin）
+- 既存アカウントのパスワードを再設定するときだけ `--reset-password` を付けます
+- [マイワーク](my-work.md)（自分のアサイン・作業記録・担当タスク）を使うには、同じ画面で
+  ログインユーザーに担当者を紐づけます
 
 ## バックアップとリストア
 
@@ -90,9 +106,13 @@ docker compose --env-file deploy/prod.env -f docker-compose.prod.yml \
   exec -T db psql -U postgres resource_manager < backup-YYYYMMDD.sql
 ```
 
-アプリ内の「データ管理」（JSONエクスポート）は業務データのみが対象で、
-ユーザー・監査ログ等は含みません。**基盤のバックアップは`pg_dump`を正とし**、
-JSONエクスポートは移行・退避の補助として使い分けてください。
+**バックアップは`pg_dump`を正としてください。** 管理画面の「データ管理」（JSONエクスポート/インポート・
+スナップショット。admin限定）は、ブラウザ内（localStorage）のデータを読み書きする実装で、
+postgresモードではサーバーのデータを対象にしません。
+
+業務データだけをJSONで出し入れしたい場合は、サーバーのAPI（`GET /api/database/export`・
+`POST /api/database/import`。adminのアクセストークンが必要、importは全置換）を直接呼びます。
+ユーザー・監査ログ等は含みません。
 
 ## 更新手順
 

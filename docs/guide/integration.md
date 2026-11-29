@@ -3,9 +3,11 @@ type: document
 title: 外部ツール連携（完了同期・通知・公開API）
 description: Backlog/Asana/Jira/GitHubへのAPI起票と完了同期（CSV・Webhook）、チャットツール通知、読み取り専用の公開API v1。
 tags: [guide, integration, webhook, api]
-status: active
+status: stable
 sources:
-  - 実装コード（2026-08-20時点）
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+    title: "src/features/projects/pages/WbsPage.tsx・src/features/admin/pages/（ExternalToolsPage・NotificationSettingsPage・ApiKeysPage）・server/src/routes/（task-creation・webhooks・v1・notifications）・server/src/notifications/digest.ts・server/src/env.ts"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
 ---
 
 ## 完了同期の考え方
@@ -35,7 +37,7 @@ WBSのタスクを外部ツールへ**ワンクリックで作成**します。�
    | Asana | 開発者コンソール → Personal Access Token | — |
    | GitHub | Settings → Developer settings → Fine-grained PAT | 対象リポジトリの **Issues: Read and write** |
 
-2. 画面右上の設定 → 「**外部ツール接続**」→「接続を追加」でツール・接続名・
+2. 管理画面（サイドバー下の歯車アイコン）→「**外部ツール接続**」→「接続を追加」でツール・接続名・
    APIトークン（Backlog/Jiraは自社のURLも）を登録する
 3. 一覧の「**起票先**」で作成先（プロジェクト／リポジトリ）を選ぶ。
    「**接続テスト**」で疎通を確認できます
@@ -87,7 +89,8 @@ gh issue create --repo <owner>/<repo> --title "[P012-03-01] ログイン機能" 
 
 ## 帰り②: Webhook（postgresモードのみ・完了操作の瞬間に自動同期）
 
-1. サーバーの環境変数 `TASK_WEBHOOK_SECRET` にランダム値を設定（`server/env.example`参照）
+1. サーバーの環境変数 `TASK_WEBHOOK_SECRET` に16文字以上のランダム値を設定（`server/env.example`参照。
+   未設定のあいだは受信エンドポイントが無効で、すべて401になります）
 2. 外部ツールのWebhook設定に次のURLを登録:
 
 ```
@@ -120,20 +123,22 @@ https://<サーバー>/api/webhooks/tasks/backlog?secret=<設定した値>
 
 ## 同期の履歴
 
-WBS画面下部の「完了同期履歴」に、いつ・どの経路から・何件反映/スキップしたかが残ります。
+WBS画面下部の「完了同期履歴（直近5件）」に、いつ・どの経路から・何件反映/スキップしたかが残ります。
 API起票の結果（作成件数・失敗理由）も同じ履歴に残ります。
 
 ## チャットツール通知（postgresモードのみ）
 
-業務イベントとアラートをチャットツールへ送出できます。設定は「システム設定 → 通知設定」
-（`users:manage`権限）から行います。
+業務イベントとアラートをチャットツールへ送出できます。設定は管理画面 →「通知設定」
+（`users:manage`権限＝admin）から行います。
 
 - **対応プロバイダ6種**: Slack／Microsoft Teams（Workflows）／Google Chat／Discord／
   Chatwork／汎用Webhook
 - **即時イベント**: 月次締め/解除・変更要求の承認/却下（業務処理をブロックしない送出）
-- **日次ダイジェスト**: アラートセンターと同一判定の5種（納期・SaaS更新・稼働超過・
-  ベースライン乖離・予算超過）を重大度順に1通へ集約。送信時刻は環境変数
-  `NOTIFY_DIGEST_TIME`（HH:MM、未設定なら無効）。チャンネルごとに最小重大度で絞り込めます
+- **日次ダイジェスト**: アラートセンターと同じ判定関数によるアラート（納期の超過・遅延予測・接近／
+  検収予定日／リスクの対応期限／予算超過／ベースライン乖離／SaaS更新／稼働超過／
+  計画外の稼働）を重大度順に1通へ集約。画面だけに出るスキルレビュー未実施は含みません。
+  送信時刻は環境変数 `NOTIFY_DIGEST_TIME`（HH:MM・サーバーのローカル時刻、未設定なら無効）。
+  チャンネルごとに最小重大度で絞り込めます
 - **通知文面に具体的な金額は含めません**（予算超過は消化率%のみ）。Webhook URL・APIトークンは
   暗号化保存の書き込み専用で、画面には設定済みフラグだけが表示されます
 - テスト送信と送信ログ（直近20件）で疎通を確認できます
@@ -142,7 +147,7 @@ API起票の結果（作成件数・失敗理由）も同じ履歴に残りま�
 
 BIツール・会計システム・スクリプトから集計結果を直接取得できます（postgresモード専用）。
 
-1. 管理者が「システム設定 → APIキー」でキーを発行します（`rpk_...`。発行時に一度だけ表示）
+1. 管理者が管理画面 →「APIキー」でキーを発行します（`rpk_...`。発行時に一度だけ表示）
 2. リクエストヘッダに `X-Api-Key: rpk_...` を付けてGETします
 
 ```bash

@@ -1,14 +1,26 @@
-# データ永続化（デュアルバックエンド・DataAdapter配線・規模の制約）
+---
+type: document
+title: "データ永続化（デュアルバックエンド・DataAdapter配線・規模の制約）"
+description: "localStorageとPostgreSQLの2モード永続化（DataAdapter）、ストア配線の経緯、ID安定性の解決、規模の制約をまとめる。"
+tags: [reference, project, persistence, data-adapter, postgres, localstorage]
+status: stable
+sources:
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
+---
 
 > [`docs/project.md`](../../project.md) から分割した詳細リファレンス。常時ロードされないため、必要なときにこのファイルを直接Readする。
 
-## データ永続化のデュアルバックエンド化（進行中）
+## データ永続化のデュアルバックエンド化
 
-`VITE_STORAGE_MODE`環境変数（デプロイ時固定、`local`｜`postgres`、既定は`local`）で永続化方式を切り替える設計を
-進めている。詳細設計は非公開の設計文書、実装記録は
-を参照。の全6フェーズ（サーバー基盤・認証・
-クライアント認証UI・ロール権限管理画面・SSO設定・全26業務エンティティのCRUD API）・17ストア全ての
+`VITE_STORAGE_MODE`環境変数（デプロイ時固定、`local`｜`postgres`、既定は`local`）で永続化方式を切り替える。
+詳細設計は非公開の設計文書。当初計画の全6フェーズ（サーバー基盤・認証・
+クライアント認証UI・ロール権限管理画面・SSO設定・当時の全26業務エンティティのCRUD API）と、当時の17ストア全ての
 DataAdapter配線（下記「17ストアのDataAdapter配線」参照）は完了済み。
+
+**現在の規模**（配線完了後に機能追加で増えた）: `getDataAdapter()`を使うストアは28、`EntityMap`
+（`src/infrastructure/adapters/entity-registry.ts`）の登録エンティティは41。以下の「17」「26」「24」などの
+数は、いずれも当時の記録としての値。
 
 - `src/infrastructure/adapters/`: `DataAdapter`抽象化（`LocalJsonAdapter`・`PostgresApiAdapter`）
 - `src/features/auth/`: ログイン画面・ルートガード（`RequireAuth`、localモードでは常にパススルー）
@@ -38,7 +50,7 @@ DataAdapter配線（下記「17ストアのDataAdapter配線」参照）は完�
   localStorageキー（`schedule-settings-storage`/`wbs-settings-storage`）からの1回限りレガシー移行を
   `loadScheduleSettings()`/`loadWbsSettings()`に内蔵し、既存ユーザーの設定データを失わず移行する）。
   第4・9・10・11弾でシード/移行系アクション（マウント時に0件なら生成・移行）のStrictMode/リロード時の
-  重複バグを発見・修正した。判断基準・対策は`docs/development-patterns.md`§10「マウント時に0件なら
+  重複バグを発見・修正した。判断基準・対策は [pitfalls-stores-persistence.md](../patterns/pitfalls-stores-persistence.md) の「マウント時に0件なら
   シードするパターン」のエントリに集約済み（要旨: シードのトリガーが実ユーザー操作を挟まず即座に
   発火する場合は`DataAdapter.list()`での実データ確認を`create()`の前段に必ず置く。第11弾ではさらに
   「load自体とmigrateが同一アクションに同居する場合、migrateフラグのみのガードでは不十分で、
@@ -61,8 +73,9 @@ DataAdapter配線（下記「17ストアのDataAdapter配線」参照）は完�
   budgetBreakdowns/aiUsageEntries/aiUsageMemberAllocations/aiUsageProviders/saasContracts）で
   17ストア全ての配線が完了した。`estimatedUnitPrice`/`defaultCoefficient`/`projectCoefficients`/
   `exchangeRateHistory`の4フィールドは`entity-registry.ts`の設計判断どおりEntityMap対象外
-  （単一設定値、`wbsSettings`と同じ整理）のため、引き続き`jsonStorage`経由（postgresモード未対応の
-  既知の制約として明示的に残置）。多くのアクションが「エンティティ本体のCRUD」＋「連動する
+  （単一設定値、`wbsSettings`と同じ整理）のため、この時点では`jsonStorage`経由のまま残した
+  （**その後解消**: 現在は`DataAdapter.loadAppSettings()/updateAppSettings()`経由で、postgresモードは
+  `/api/appSettings`へ到達する。[features-auth-governance.md](features-auth-governance.md)「業務定数の設定化とappSettings API」参照）。多くのアクションが「エンティティ本体のCRUD」＋「連動する
   `DivisionBudget.initialAmount`の自動再計算」という二段構成のため、`persistChangedDivisionBudgets`
   （変更されたレコードのみを参照同一性で差分抽出し`bulkUpdate()`する共通ヘルパー）を新設。
   `deleteAiUsageProvider`（`aiUsageEntries.providerId`が`ON DELETE CASCADE`）にも第13弾で発見した
@@ -73,7 +86,6 @@ DataAdapter配線（下記「17ストアのDataAdapter配線」参照）は完�
   `jsonStorage.save()`の内容を次の`load()`が返すステートフルな実装へ変更し解消（`vi.hoisted()`で
   保持）。実Postgresで`bulkUpdate`（`PATCH /divisionBudgets/batch`）・
   `deleteAiUsageProvider`の404耐性を個別に反証済み。
-  各ストアの実装詳細は〜`32.md`を参照
 
 **✅ ID安定性の設計課題は解決済み（2026-08-14）**: `companies-store`実装時に発覚した
 「`DataAdapter.create()`が呼び出し元のidを指定できず、常にアダプタ側が新規idを確定するため、戻り値idを

@@ -1,8 +1,19 @@
-# 過去の問題事例: テスト・E2E
+---
+type: document
+title: "過去の問題事例: テスト・E2E"
+description: "シードデータのUUID形式・年度ずれ・Testing Libraryのクエリ・jsdomの制約・トースト検証の偽陰性など、ユニットテストとE2Eで実際に踏んだ問題と対策の事例表。"
+tags: [reference, patterns, pitfalls, testing, e2e, playwright, vitest]
+status: stable
+sources:
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
+---
 
 > [`docs/development-patterns.md`](../../development-patterns.md) から分割した詳細リファレンス。常時ロードされないため、必要なときにこのファイルを直接Readする。
 
 新しい事例は表の末尾へ追記する（問題｜原因｜対策）。分野が合わなければ他の`pitfalls-*.md`へ。
+
+## 事例一覧
 
 | 問題 | 原因 | 対策 |
 | ---- | ---- | ---- |

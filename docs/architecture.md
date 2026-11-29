@@ -1,4 +1,13 @@
-# アーキテクチャ
+---
+type: document
+title: "アーキテクチャ"
+description: "エントリーポイント、Feature-Sliced Designのディレクトリ構成の概観、テスト配置の方針、docs各ファイルの責務と詳細リファレンスへの索引。"
+tags: [index, developer, architecture, directory, testing]
+status: stable
+sources:
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
+---
 
 > **このファイルは毎セッション常時ロードされる。** 索引と要約だけを置き、非空行300行以内を保つ。
 > 機能の経緯・設計判断・フィールド仕様などの詳細は `docs/reference/` 配下へ書き、ここからは1行で参照する。
@@ -28,12 +37,14 @@ src/
 ├── features/              # 機能単位（components / pages / utils）。features間の直接依存は禁止
 │   ├── projects/          # 案件管理・WBS・EVM・商流・リスク登録簿・サマリー・ポートフォリオ
 │   ├── members/ team/ companies/   # 担当者・組織階層・所属会社
+│   ├── org-design/        # 組織設計の試算（/org-design）
 │   ├── assignment/ actuals/        # アサイン管理／月次実績・CSV取込・月次締め
 │   ├── schedule/          # ガントチャート・工程定義
 │   ├── budget/ statements/ reports/ estimates/   # 予算・月次明細・レポート・見積（金額系）
 │   ├── dashboard/         # アラートセンター・チャート
 │   ├── tech-tags/ document-templates/   # マスタ・テンプレート
-│   ├── guide-tour/ my-tasks/
+│   ├── guide-tour/ landing/        # ガイドツアー／ランディングページ（/）
+│   ├── my-tasks/ daily-records/    # マイワーク（/my-work・/my-tasks）／作業記録（/daily-records。postgresモード専用）
 │   └── auth/ admin/       # 認証（postgresモード専用）・管理画面（/admin/*）
 ├── shared/                # features横断で使うもの。featuresへ依存しない
 │   ├── components/        # Layout・EvmPanel・各種ガード・ダイアログ・ui/（shadcn/ui）
@@ -46,7 +57,7 @@ src/
 └── lib/                   # cn()ヘルパー
 
 server/                    # postgresモード用APIサーバー（Fastify + Drizzle ORM）。独立したpackage.json
-├── src/db/ routes/ auth/ audit/ notifications/ external-tools/ scripts/
+├── src/db/ routes/ auth/ audit/ notifications/ external-tools/ daily-records/ scripts/
 └── openapi/v1.yaml        # 公開API v1の仕様書（正本）
 ```
 
@@ -56,9 +67,9 @@ server/                    # postgresモード用APIサーバー（Fastify + Dri
 | ファイル | 内容 |
 | -------- | ---- |
 | [reference/architecture/directory-features-a.md](reference/architecture/directory-features-a.md) | `features/`: projects・members・actuals・assignment・schedule・team・companies・budget |
-| [reference/architecture/directory-features-b.md](reference/architecture/directory-features-b.md) | `features/`: tech-tags・dashboard・guide-tour・my-tasks・estimates・document-templates・statements・reports・auth・admin |
+| [reference/architecture/directory-features-b.md](reference/architecture/directory-features-b.md) | `features/`: tech-tags・dashboard・guide-tour・daily-records・my-tasks・org-design・estimates・document-templates・statements・reports・landing・auth・admin |
 | [reference/architecture/directory-shared.md](reference/architecture/directory-shared.md) | `shared/`（components・data・hooks・types・utils）・`infrastructure/`・`stores/`・`lib/` |
-| [reference/architecture/server.md](reference/architecture/server.md) | `server/`（db・routes・external-tools・audit・notifications・auth・scripts） |
+| [reference/architecture/server.md](reference/architecture/server.md) | `server/`（db・routes・external-tools・audit・notifications・auth・daily-records・scripts） |
 
 ## テスト構成
 
@@ -87,11 +98,18 @@ server/                    # postgresモード用APIサーバー（Fastify + Dri
 | `docs/reference/architecture/` | ディレクトリ構成の詳細、テスト一覧 |
 | `docs/reference/data-model/` | Zodスキーマのフィールド仕様、バリデーションルール、Drizzleスキーマ |
 | `docs/reference/patterns/` | UI規約・デザインシステム、過去の問題事例（分野別） |
+| `docs/guide/` | 利用者向けの操作ガイド（画面ごとの使い方・運用の流れ） |
+| `docs/ipa/` | 実装から起こした工程別ドキュメント（IPA 準拠。要件定義・設計・テスト・移行・運用）。対応表は`ipa/document-map.md` |
+| `docs/**/index.md` | 各フォルダの一覧（OKF の index）。`npm run docs:index`が frontmatter から生成する。手で編集しない |
+| `mkdocs.yml` / `catalog-info.yaml` | Backstage TechDocs の設定とカタログ定義（`mkdocs.yml`の nav も`docs:index`が生成） |
 
 ### 分割ルール
 
 - 上の4ファイル（`docs/*.md`）は`CLAUDE.md`から常時ロードされる。**索引と要約のみ**を置き、
   非空行300行以内に保つ（`session-start`フックが超過を警告する）
 - 詳細は`docs/reference/<領域>/`へ書く。1ファイルは40KB程度までを目安とし、超えたら主題で分割する
+- **書式は OKF v0.2**: 各文書は YAML frontmatter（`type`必須、`title`・`description`・`tags`・`status`・`sources`・`generated`）で始め、
+  本文は h2 から書く（h1 は書かない）。文書間のリンクは相対パス。`index.md`は frontmatter を持たない
+- 文書を足したら`npm run docs:index`→`npm run docs:check`（書式・リンク・nav・行数の検査）
 - 既存の記述が「`docs/project.md`「○○」参照」「`development-patterns.md` §10」のように旧位置を
   指している場合は、各本体の索引表から該当するリファレンスへ辿る

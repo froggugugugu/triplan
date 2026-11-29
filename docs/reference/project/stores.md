@@ -1,4 +1,13 @@
-# Zustandストア一覧（責務の詳細）
+---
+type: document
+title: "Zustandストア一覧（責務の詳細）"
+description: "Zustandの全31ストアについて、責務・主なアクション・ガード・永続化の方式を一覧する。"
+tags: [reference, project, zustand, store, persistence]
+status: stable
+sources:
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
+---
 
 > [`docs/project.md`](../../project.md) から分割した詳細リファレンス。常時ロードされないため、必要なときにこのファイルを直接Readする。
 
@@ -6,7 +15,7 @@
 
 | ストア                   | 責務                                                         |
 | ------------------------ | ------------------------------------------------------------ |
-| `app-store`              | 年度管理、テーマ、フォントサイズ、ローディング、初期設定ウィザード状態（`setupCardDismissed`/`demoDataActive`は永続化、`isSetupWizardOpen`/`setupWizardInitialStep`は非永続）、作業中のプロジェクト（`currentProjectId`。ワークスペース5画面で共有・永続化。実在確認は`useProjectSelection`側） |
+| `app-store`              | 年度管理（年度・年度開始月）、テーマ、フォントサイズ、サイドバーの折りたたみ、金額表示トグル（`showFinancials`。localモード用）、ローディング、初期設定ウィザード状態（`setupCardDismissed`/`demoDataActive`は永続化、`isSetupWizardOpen`/`setupWizardInitialStep`は非永続）、作業中のプロジェクト（`currentProjectId`。ワークスペース5画面で共有・永続化。実在確認は`useProjectSelection`側） |
 | `projects-store`         | 案件CRUD、ツリー構造、コード自動採番                         |
 | `members-store`          | 担当者CRUD、役割マスタ抽出、課別・未所属・年度内在籍セレクタ |
 | `team-store`             | 部門・課CRUD（組織階層管理）                                 |
@@ -21,8 +30,8 @@
 | `risk-store`             | リスク登録簿（`riskEntries`）のCRUD（非公開の設計文書）。確率×影響の3段階評価・対応方針・オーナー（弱参照）・対応期限。追記専用にしない（評価の見直しが本質、変更履歴は監査証跡が拾う）。重大度は保存せず`deriveRiskSeverity`で都度導出 |
 | `org-design-store` | 組織設計の案（`orgDesignDrafts`）。`createDraft`（現在の課・所属を`createDesignFromCurrentOrg`で複製）・`duplicateDraft`・`renameDraft`（trim後1〜100文字以外はfalse）・`saveDesign`（teams/placementsのみ更新、楽観ロック）・`deleteDraft`。**本番の team-store / members-store へは書き込まない** |
 | `member-preference-store` | 担当者の希望（`memberPreferences`）。`savePreference`は1担当者1件のupsert（`CreateMemberPreferenceSchema`で検証し、了解日なし等は保存せずfalse）・`deletePreference`（了解の取り下げ）。postgresモードはサーバーが閲覧範囲を絞って返す |
-| `change-request-store`   | 変更管理（`changeRequests`）のCRUD。`approveChangeRequest`は受注額差分・新納期を対象Projectの`contractAmount`/`masterDueDate`へ自動反映（工数差分はWBSへの手動反映＋再凍結を促す）。承認/却下済みは削除不可（追跡性の保持）。PROPOSAL §4.4 |
-| `billing-milestone-store` | 請求マイルストン（`billingMilestones`）のCRUD・ステータス遷移（予定→検収済→請求済→入金済）。売上計上・受注残の算出は`features/projects/utils/billing-milestone-utils.ts`。PROPOSAL §4.3 |
+| `change-request-store`   | 変更管理（`changeRequests`）のCRUD。`approveChangeRequest`は受注額差分・新納期を対象Projectの`contractAmount`/`masterDueDate`へ自動反映（工数差分はWBSへの手動反映＋再凍結を促す）。承認/却下済みは削除不可（追跡性の保持） |
+| `billing-milestone-store` | 請求マイルストン（`billingMilestones`）のCRUD・ステータス遷移（予定→検収済→請求済→入金済）。売上計上・受注残の算出は`features/projects/utils/billing-milestone-utils.ts` |
 | `efforts-store`          | WBS工数データ管理                                            |
 | `schedule-store`         | スケジュールエントリ、工程依存関係                           |
 | `schedule-settings-store`| 工程定義（案件×1レコード=`PhaseSettingsEntry`、最大15件、色・有効/無効・並び順）。DataAdapter経由（第11弾）、旧Zustand persist（独立localStorageキー`schedule-settings-storage`）からの1回限りレガシー移行を内蔵 |
@@ -38,4 +47,12 @@
 | `daily-record-store`    | 日次の作業記録（postgres モード専用。`DataAdapter.dailyRecords` が無ければ何もしない）。表示中の担当者×期間の枠・サーバーの基準日 `asOf`。`createRecord`／`updateRecord`／`deleteRecord` は楽観的更新で、失敗時は枠だけを確定済みの状態へ戻す。重なる時間・締め済み月は通信の前に止める。同じ枠への連続した変更は順番に送り、前の応答の更新時刻を次の楽観ロックの期待値にする。成功の応答に入っている再集計の結果を `assignment-store`・`projects-store`（`mergeServerProjects`）・`actuals-store` へ渡す |
 | `auth-store`             | postgresモード専用の認証状態（アクセストークンはメモリ上のみ、localStorage/sessionStorageには保存しない）。login/logout/restoreSession（restoreSessionはsingle-flight＝並行リフレッシュによるトークンローテーション競合でセッションが失われるのを防ぐ） |
 
-全ストアはZustand 5 + localStorage永続化（jsonStorage経由）。tour-store・auth-storeのみ永続化なし。
+永続化の方式は3通り。
+
+| 方式 | 対象 |
+| ---- | ---- |
+| `getDataAdapter()`経由（localモード=`LocalJsonAdapter`がlocalStorageの単一キー`resource-manager-data`へ保存／postgresモード=`PostgresApiAdapter`がAPIへ到達） | 業務データの28ストア。うち`daily-record-store`は`DataAdapter.dailyRecords`を持つpostgresモードでだけ動く |
+| Zustand `persist`（localStorageキー`resource-manager-app`） | `app-store`のみ |
+| 永続化なし | `tour-store`・`auth-store` |
+
+配線の経緯と規模の制約は [persistence.md](persistence.md) を参照。

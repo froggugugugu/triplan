@@ -75,18 +75,18 @@ flowchart LR
 
 | カテゴリ         | 技術                                          |
 | ---------------- | --------------------------------------------- |
-| フレームワーク   | React 19.2, TypeScript 5.9.3, Vite 7.2         |
-| スタイリング     | Tailwind CSS 4.1, shadcn/ui（Radix UI ベース）, class-variance-authority, tailwind-merge, lucide-react |
-| 状態管理         | Zustand 5（+ persist、一部は手動 jsonStorage）, TanStack Query 5.80 |
-| バリデーション   | Zod 3.24, react-hook-form 7.54（@hookform/resolvers 3.9）|
-| ルーティング     | React Router DOM 7.2                          |
+| フレームワーク   | React 19.3, TypeScript 5.9.3, Vite 7.3         |
+| スタイリング     | Tailwind CSS 4.3, shadcn/ui（Radix UI ベース）, class-variance-authority, tailwind-merge, lucide-react |
+| 状態管理         | Zustand 5（UI 状態は persist、業務データは DataAdapter 経由）, TanStack Query 5.108 |
+| バリデーション   | Zod 4.6, react-hook-form 7.92（@hookform/resolvers 5.9）|
+| ルーティング     | React Router DOM 7.18                         |
 | アイコン         | lucide-react                                 |
 | コード品質       | Biome 2.6（Markdown・YAMLは対象外）          |
 | 依存方向チェック | dependency-cruiser 17                        |
 | Git Hooks        | husky 9, lint-staged 16                       |
 | テスト           | Vitest 5, Playwright 1.65, Testing Library（jest-dom 8）, MSW 2, jsdom |
 
-> ドメイン UI: ag-grid 33（データグリッド）, @svar-ui/react-gantt 2.5（ガント）, recharts 2.15（チャート）,
+> ドメイン UI: ag-grid 36（データグリッド）, @svar-ui/react-gantt 2.8（ガント）, recharts 2.15（チャート）,
 > react-dnd 16（D&D）, react-joyride 3（オンボーディング）, cmdk 1.1（コマンドパレット）。
 
 ---
