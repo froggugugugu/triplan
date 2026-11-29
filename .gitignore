@@ -58,3 +58,6 @@ testreport/
 .claude/worktrees/
 .claude/agent-memory-local/
 .claude/skills/*-workspace/
+
+# RTK の vitest ラッパーが書き出す JSON レポート（ツールの作業ファイル）
+.vitest/

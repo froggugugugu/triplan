@@ -116,14 +116,14 @@ export interface CrudRouteOptions {
 }
 
 /** ヘッダーの値が日時として解釈できなかったことを表す番兵 */
-const INVALID_EXPECTED_UPDATED_AT = Symbol('invalid-expected-updated-at')
+export const INVALID_EXPECTED_UPDATED_AT = Symbol('invalid-expected-updated-at')
 
 /**
  * 楽観ロックの期待値（`X-Expected-Updated-At`）を取り出す。
  * 未指定はundefined（＝ロックしない、後方互換）、解釈できない値は番兵を返して400にする
  * （不正値を黙って無視すると、ロックしたつもりで素通りする事故になる）。
  */
-function parseExpectedUpdatedAt(
+export function parseExpectedUpdatedAt(
   headers: Record<string, unknown>,
 ): Date | undefined | typeof INVALID_EXPECTED_UPDATED_AT {
   const raw = headers['x-expected-updated-at']
@@ -172,7 +172,7 @@ function isForeignKeyViolation(error: unknown): boolean {
   return getPgErrorCode(error) === '23503'
 }
 
-async function withDbErrorHandling<T>(
+export async function withDbErrorHandling<T>(
   reply: FastifyReply,
   run: () => Promise<T>,
   // deleteはRESTRICT制約で「他から参照されているため削除できない」FK違反になる。

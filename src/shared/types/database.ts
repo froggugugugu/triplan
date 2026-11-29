@@ -21,6 +21,7 @@ import {
 import { ChangeRequestSchema } from './change-request'
 import { CompanySchema } from './company'
 import { CsvMappingProfileSchema } from './csv-mapping'
+import { DailyRecordExportSchema } from './daily-record'
 import { DivisionSchema } from './division'
 import { DocumentTemplateSchema } from './document-template'
 import { EffortEntrySchema } from './effort'
@@ -136,6 +137,8 @@ export const DatabaseSchema = z.object({
   orgDesignDrafts: z.array(OrgDesignDraftSchema).optional(),
   // 担当者の希望（本人了解済みのみ・自由記述なし）。閲覧はpeople:sensitive-read保持者と本人
   memberPreferences: z.array(MemberPreferenceSchema).optional(),
+  // 日次の作業記録（postgres専用）。メモはエクスポートに含めない（バックアップはpg_dumpを正とする）
+  dailyRecords: z.array(DailyRecordExportSchema).optional(),
   // 案件×週次の出来高（進捗率）スナップショット。EVM（PV/EV/AC）のEV算出に使用する
   projectProgressEntries: z.array(ProjectProgressEntrySchema).optional(),
   projectBaselines: z.array(ProjectBaselineSchema).optional(),

@@ -6,6 +6,7 @@ import type {
   CreateAssignmentEntry,
 } from '@/shared/types/assignment'
 import { useActualsStore } from '@/stores/actuals-store'
+import { notifyClosedMonth } from './closed-month-notice'
 import {
   describeSaveFailure,
   isConflictError,
@@ -78,14 +79,6 @@ function getClosedMonths(): Set<string> {
     if (state.isMonthClosed(month)) closed.add(month)
   }
   return closed
-}
-
-function notifyClosedMonth(month: string) {
-  toast({
-    title: `${month}は締め済みのため変更できません`,
-    description: '修正が必要な場合は月次実績画面で締めを解除してください',
-    variant: 'destructive',
-  })
 }
 
 /**

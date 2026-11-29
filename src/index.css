@@ -18,6 +18,14 @@
   --color-background: #f7f7f8;
   --color-foreground: #17171a;
   --color-card: #ffffff;
+  /* 日次の作業記録の案件色（案件idのハッシュで割り当て。案件コードの文字表示が主で色は補助）。
+     文字色（--color-foreground）とのコントラストAAを単体テストで固定している */
+  --color-record-1: #dbeafe;
+  --color-record-2: #dcfce7;
+  --color-record-3: #fef3c7;
+  --color-record-4: #fce7f3;
+  --color-record-5: #ede9fe;
+  --color-record-6: #cffafe;
   --color-card-foreground: #17171a;
   --color-popover: #ffffff;
   --color-popover-foreground: #17171a;
@@ -72,6 +80,12 @@
     --color-background: #0e0e10;
     --color-foreground: #f1f1f3;
     --color-card: #18181b;
+    --color-record-1: #1e3a5f;
+    --color-record-2: #14532d;
+    --color-record-3: #713f12;
+    --color-record-4: #831843;
+    --color-record-5: #4c1d95;
+    --color-record-6: #164e63;
     --color-card-foreground: #f1f1f3;
     --color-popover: #18181b;
     --color-popover-foreground: #f1f1f3;
@@ -131,6 +145,12 @@ body {
   --color-background: #0e0e10;
   --color-foreground: #f1f1f3;
   --color-card: #18181b;
+  --color-record-1: #1e3a5f;
+  --color-record-2: #14532d;
+  --color-record-3: #713f12;
+  --color-record-4: #831843;
+  --color-record-5: #4c1d95;
+  --color-record-6: #164e63;
   --color-card-foreground: #f1f1f3;
   --color-popover: #18181b;
   --color-popover-foreground: #f1f1f3;
@@ -206,6 +226,12 @@ body {
   --color-background: #f7f7f8;
   --color-foreground: #17171a;
   --color-card: #ffffff;
+  --color-record-1: #dbeafe;
+  --color-record-2: #dcfce7;
+  --color-record-3: #fef3c7;
+  --color-record-4: #fce7f3;
+  --color-record-5: #ede9fe;
+  --color-record-6: #cffafe;
   --color-card-foreground: #17171a;
   --color-popover: #ffffff;
   --color-popover-foreground: #17171a;

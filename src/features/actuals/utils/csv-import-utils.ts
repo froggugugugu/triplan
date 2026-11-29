@@ -2,6 +2,10 @@ import type { AssignmentEntry } from '@/shared/types/assignment'
 import type { Member } from '@/shared/types/member'
 import type { Project } from '@/shared/types/project'
 import { parseAllocationInput } from '@/shared/utils/allocation-input-utils'
+import {
+  convertToManMonths,
+  type EffortUnit,
+} from '@/shared/utils/man-month-utils'
 
 /**
  * 汎用CSV取込（P1-a Phase 2。非公開の設計文書）の
@@ -21,8 +25,8 @@ export interface CsvColumnMapping {
   task?: number
 }
 
-/** 工数値の単位 */
-export type EffortUnit = 'manMonth' | 'manDay' | 'hour'
+/** 工数値の単位と人月換算。サーバー（日次の作業記録の再集計）とも共有するため shared に置く */
+export { convertToManMonths, type EffortUnit }
 
 export const EFFORT_UNIT_LABELS: Record<EffortUnit, string> = {
   manMonth: '人月',
@@ -75,25 +79,6 @@ export function resolvePeriodToMonth(raw: string): string | null {
     if (day < 1 || day > 31) return null
   }
   return `${year}-${String(month).padStart(2, '0')}`
-}
-
-/**
- * 工数値を人月へ換算する（0.01刻みへ丸め）。
- * 人日→人月は`workdaysPerMonth`（P0-a設定値）、時間→人日は`hoursPerDay`（P1-a新設）。
- */
-export function convertToManMonths(
-  value: number,
-  unit: EffortUnit,
-  workdaysPerMonth: number,
-  hoursPerDay: number,
-): number {
-  let manMonths = value
-  if (unit === 'manDay') {
-    manMonths = value / workdaysPerMonth
-  } else if (unit === 'hour') {
-    manMonths = value / hoursPerDay / workdaysPerMonth
-  }
-  return Math.round(manMonths * 100) / 100
 }
 
 /** 取込候補1件（人×プロジェクト×タスク×月へ合算済み） */

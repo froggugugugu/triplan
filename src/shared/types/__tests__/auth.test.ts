@@ -31,6 +31,7 @@ describe('権限マトリクス（ROLE_PERMISSIONS / hasPermission）', () => {
       'data:write': true,
       'financials:read': true,
       'people:sensitive-read': true,
+      'daily-records:proxy': true,
       'data:read': true,
     },
     manager: {
@@ -40,6 +41,7 @@ describe('権限マトリクス（ROLE_PERMISSIONS / hasPermission）', () => {
       'data:write': true,
       'financials:read': true,
       'people:sensitive-read': true,
+      'daily-records:proxy': true,
       'data:read': true,
     },
     editor: {
@@ -49,6 +51,7 @@ describe('権限マトリクス（ROLE_PERMISSIONS / hasPermission）', () => {
       'data:write': true,
       'financials:read': true,
       'people:sensitive-read': false,
+      'daily-records:proxy': false,
       'data:read': true,
     },
     viewer: {
@@ -58,6 +61,7 @@ describe('権限マトリクス（ROLE_PERMISSIONS / hasPermission）', () => {
       'data:write': false,
       'financials:read': true,
       'people:sensitive-read': false,
+      'daily-records:proxy': false,
       'data:read': true,
     },
     partner: {
@@ -67,6 +71,7 @@ describe('権限マトリクス（ROLE_PERMISSIONS / hasPermission）', () => {
       'data:write': false,
       'financials:read': false,
       'people:sensitive-read': false,
+      'daily-records:proxy': false,
       'data:read': true,
     },
   }
@@ -90,6 +95,16 @@ describe('権限マトリクス（ROLE_PERMISSIONS / hasPermission）', () => {
     expect(hasPermission('editor', 'people:sensitive-read')).toBe(false)
     expect(hasPermission('viewer', 'people:sensitive-read')).toBe(false)
     expect(hasPermission('partner', 'people:sensitive-read')).toBe(false)
+  })
+
+  // 反証: 日次の作業記録の代理入力は admin / manager のみ。編集権限（data:write）を持つ
+  // editor にも付与しない（他人の1日を書き換える操作のため。D4・ARCH §15 #6）
+  it('反証: daily-records:proxy は admin / manager 以外に付与されない', () => {
+    expect(hasPermission('admin', 'daily-records:proxy')).toBe(true)
+    expect(hasPermission('manager', 'daily-records:proxy')).toBe(true)
+    expect(hasPermission('editor', 'daily-records:proxy')).toBe(false)
+    expect(hasPermission('viewer', 'daily-records:proxy')).toBe(false)
+    expect(hasPermission('partner', 'daily-records:proxy')).toBe(false)
   })
 
   // 反証: 協力会社（partner）は金額情報を閲覧できない（要求#2の核心）

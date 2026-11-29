@@ -123,6 +123,9 @@ export const ProjectSchema = z.object({
   // 契約上のマスター納期（動かせない最終期日）。ScheduleEntry（工程別予定日の集合）とは
   // 別概念の制約点で、納期超過・遅延予測アラートの起点になる。level===0のみ設定対象
   masterDueDate: DateOnlySchema.nullable().optional(),
+  // システムが自動作成したノードの種別。'unplanned_work' は日次の作業記録で計画配分の無い
+  // 案件に時間を付けたときの「計画外作業」タスク（案件ごとに1つ。D13）。利用者が作るノードは未設定
+  systemKind: z.enum(['unplanned_work']).nullable().optional(),
   // 所属する工程（PhaseSettings.phasesのphaseKey）。WBSツリー（工数・進捗）と
   // スケジュール（日付）を繋ぐ唯一の接続点で、設定すると①タスクの期日を工程の終了日から
   // 導出でき（API起票の期日）、②ガントバーへWBS進捗をロールアップできる。

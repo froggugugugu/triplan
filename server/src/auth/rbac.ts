@@ -20,6 +20,8 @@ export type Permission =
   | 'financials:read'
   | 'data:read'
   | 'people:sensitive-read'
+  // 日次の作業記録の代理入力（他人の枠を書く。admin / manager のみ）
+  | 'daily-records:proxy'
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
   admin: [
@@ -30,6 +32,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'financials:read',
     'data:read',
     'people:sensitive-read',
+    'daily-records:proxy',
   ],
   manager: [
     'settings:manage',
@@ -38,6 +41,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     'financials:read',
     'data:read',
     'people:sensitive-read',
+    'daily-records:proxy',
   ],
   editor: ['data:write', 'financials:read', 'data:read'],
   viewer: ['financials:read', 'data:read'],

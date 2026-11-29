@@ -33,6 +33,7 @@ describe('権限マトリクス（の5ロール）', () => {
       'data:write': true,
       'financials:read': true,
       'people:sensitive-read': true,
+      'daily-records:proxy': true,
       'data:read': true,
     },
     manager: {
@@ -42,6 +43,7 @@ describe('権限マトリクス（の5ロール）', () => {
       'data:write': true,
       'financials:read': true,
       'people:sensitive-read': true,
+      'daily-records:proxy': true,
       'data:read': true,
     },
     editor: {
@@ -51,6 +53,7 @@ describe('権限マトリクス（の5ロール）', () => {
       'data:write': true,
       'financials:read': true,
       'people:sensitive-read': false,
+      'daily-records:proxy': false,
       'data:read': true,
     },
     viewer: {
@@ -60,6 +63,7 @@ describe('権限マトリクス（の5ロール）', () => {
       'data:write': false,
       'financials:read': true,
       'people:sensitive-read': false,
+      'daily-records:proxy': false,
       'data:read': true,
     },
     partner: {
@@ -69,6 +73,7 @@ describe('権限マトリクス（の5ロール）', () => {
       'data:write': false,
       'financials:read': false,
       'people:sensitive-read': false,
+      'daily-records:proxy': false,
       'data:read': true,
     },
   }
