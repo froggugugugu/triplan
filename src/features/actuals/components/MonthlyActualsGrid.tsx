@@ -26,7 +26,17 @@ interface MonthlyActualsGridProps {
   onActualChange: (assignmentId: string, value: number | null) => void
   /** 締め済み月の表示（P1-b）。実績セルの編集とクリアボタンを無効化する */
   readOnly?: boolean
+  /**
+   * この月の実績が日次の作業記録から集計されている担当者。
+   * その担当者の行は読み取り専用にし、状態列に「日次記録から集計」と出す
+   * （作業記録が正で、ここで直しても次の集計で上書きされるため）
+   */
+  dailyManagedMemberIds?: ReadonlySet<string>
 }
+
+/** 日次管理の行の状態列に出す文言 */
+export const DAILY_MANAGED_LABEL = '日次記録から集計'
+const NO_MEMBERS: ReadonlySet<string> = new Set()
 
 const STATUS_LABELS: Record<MonthlyActualsDetailRow['status'], string> = {
   planned: '計画どおり',
@@ -85,6 +95,17 @@ const StatusCellRenderer = memo(function StatusCellRenderer(
   const context = props.context as {
     onClear: (assignmentId: string) => void
     readOnly: boolean
+    dailyManagedMemberIds: ReadonlySet<string>
+  }
+  if (context.dailyManagedMemberIds.has(data.memberId)) {
+    return (
+      <span
+        className="text-xs text-muted-foreground"
+        title="この担当者のこの月の実績は、日次の作業記録から自動で集計されています。修正は作業記録で行います"
+      >
+        {DAILY_MANAGED_LABEL}
+      </span>
+    )
   }
   return (
     <div className="flex h-full items-center gap-1">
@@ -142,6 +163,7 @@ export function MonthlyActualsGrid({
   rows,
   onActualChange,
   readOnly = false,
+  dailyManagedMemberIds = NO_MEMBERS,
 }: MonthlyActualsGridProps) {
   const gridRef = useRef<AgGridReact<MonthlyActualsRow>>(null)
   const handleClear = useCallback(
@@ -152,8 +174,8 @@ export function MonthlyActualsGrid({
   )
 
   const contextValue = useMemo(
-    () => ({ onClear: handleClear, readOnly }),
-    [handleClear, readOnly],
+    () => ({ onClear: handleClear, readOnly, dailyManagedMemberIds }),
+    [handleClear, readOnly, dailyManagedMemberIds],
   )
   const context = useGridContext(contextValue, gridRef)
 
@@ -199,7 +221,10 @@ export function MonthlyActualsGrid({
         headerName: '実績（人月）',
         field: 'actual',
         width: 130,
-        editable: (p) => !readOnly && p.data?.kind === 'detail',
+        editable: (p) =>
+          !readOnly &&
+          p.data?.kind === 'detail' &&
+          !dailyManagedMemberIds.has(p.data.memberId),
         cellRenderer: ActualCellRenderer,
         cellClass: 'text-right bg-budget-actual/10',
         // 編集開始時は空欄（ゴーストの計画値をプリフィルしない。DESIGN §4.2）
@@ -245,7 +270,7 @@ export function MonthlyActualsGrid({
         cellRenderer: StatusCellRenderer,
       },
     ],
-    [readOnly],
+    [readOnly, dailyManagedMemberIds],
   )
 
   const defaultColDef = useMemo<ColDef>(

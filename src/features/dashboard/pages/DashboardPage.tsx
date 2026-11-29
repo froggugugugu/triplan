@@ -21,6 +21,7 @@ import {
   collectDueDateAlerts,
   collectRiskDueDateAlerts,
   collectSaasRenewalAlerts,
+  collectUnplannedWorkAlerts,
   collectUpcomingDueDateAlerts,
 } from '@/shared/utils/alert-utils'
 import {
@@ -101,6 +102,7 @@ export function DashboardPage() {
   const budgetBreakdowns = useBudgetStore((s) => s.budgetBreakdowns)
   const estimatedUnitPrice = useBudgetStore((s) => s.estimatedUnitPrice)
   const workdaysPerMonth = useBudgetStore((s) => s.workdaysPerMonth)
+  const hoursPerDay = useBudgetStore((s) => s.hoursPerDay)
   const skillReviewCycleMonths = useBudgetStore((s) => s.skillReviewCycleMonths)
   const baselineStaleThreshold = useBudgetStore((s) => s.baselineStaleThreshold)
   const getProjectCoefficient = useBudgetStore((s) => s.getProjectCoefficient)
@@ -342,6 +344,15 @@ export function DashboardPage() {
         ? collectBillingAcceptanceAlerts(billingAcceptanceInputs, today)
         : []),
       ...collectRiskDueDateAlerts(riskAlertInputs, today),
+      // 計画外の稼働（日次の作業記録から集計。人月と換算時間だけで金額は含まない）。
+      // 担当者に計画値を入れると消える。日次ダイジェスト・公開APIと同じ判定
+      ...collectUnplannedWorkAlerts({
+        projects,
+        assignments,
+        members,
+        monthKeys: resourceMonthKeys,
+        settings: { hoursPerDay, workdaysPerMonth },
+      }),
     ]
     if (staleSkillReviewCount > 0) {
       collected.push({
@@ -369,6 +380,7 @@ export function DashboardPage() {
     riskEntries,
     estimatedUnitPrice,
     workdaysPerMonth,
+    hoursPerDay,
     baselineStaleThreshold,
     getProjectCoefficient,
     resourceMonthKeys,

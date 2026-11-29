@@ -1,5 +1,6 @@
 import { AlertTriangle, BellRing, Info } from 'lucide-react'
 import { useMemo } from 'react'
+import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import {
   Card,
@@ -83,7 +84,17 @@ export function AlertCenter({ alerts }: AlertCenterProps) {
                 <span className="shrink-0 text-xs text-muted-foreground leading-6">
                   [{alert.category}]
                 </span>
-                <span className="leading-6">{alert.message}</span>
+                {alert.href ? (
+                  // 対応する画面が決まっているアラートは、文面をそのままリンクにする
+                  <Link
+                    to={alert.href}
+                    className="leading-6 underline-offset-2 hover:underline focus-visible:underline"
+                  >
+                    {alert.message}
+                  </Link>
+                ) : (
+                  <span className="leading-6">{alert.message}</span>
+                )}
               </li>
             ))}
           </ul>

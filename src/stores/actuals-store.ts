@@ -7,7 +7,10 @@ import type {
   MonthlyActualsConfirmation,
   MonthlyCloseEvent,
 } from '@/shared/types/actuals'
-import type { DailyManagedMonthChange } from '@/shared/types/daily-record'
+import type {
+  DailyManagedMonthChange,
+  UnclassifiedSummaryRow,
+} from '@/shared/types/daily-record'
 import {
   describeSaveFailure,
   isConflictError,
@@ -37,6 +40,12 @@ interface ActualsState {
 
   /** その担当者×月の実績が、日次の作業記録から集計されているか */
   isDailyManaged: (memberId: string, month: string) => boolean
+
+  /**
+   * その月の、実績になった未分類の作業記録（案件を選んでいない枠）の担当者別集計。
+   * 締める前の確認に使う。local モード・読込失敗のときは空（締めの操作を止めない）
+   */
+  loadUnclassifiedSummary: (month: string) => Promise<UnclassifiedSummaryRow[]>
 
   /** 作業記録の書込みの応答に含まれる「所有の変化」を索引へ反映する */
   applyDailyManagedChanges: (
@@ -127,6 +136,16 @@ export const useActualsStore = create<ActualsState>()((set, get) => ({
         set({ dailyManagedMonths })
       })
       .catch((error: unknown) => notifyPersistenceFailure('読み込み', error))
+  },
+
+  loadUnclassifiedSummary: async (month) => {
+    const api = getDataAdapter().dailyRecords
+    if (!api) return []
+    try {
+      return await api.getUnclassifiedSummary(month)
+    } catch {
+      return []
+    }
   },
 
   isDailyManaged: (memberId, month) => {

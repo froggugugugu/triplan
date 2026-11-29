@@ -21,6 +21,8 @@ interface AddUnplannedActualDialogProps {
   month: string
   members: Member[]
   projects: Project[]
+  /** この月の実績が日次の作業記録から集計されている担当者（選べない） */
+  dailyManagedMemberIds?: ReadonlySet<string>
   onAdd: (
     projectId: string,
     taskId: string,
@@ -40,6 +42,7 @@ export function AddUnplannedActualDialog({
   month,
   members,
   projects,
+  dailyManagedMemberIds,
   onAdd,
 }: AddUnplannedActualDialogProps) {
   const [memberId, setMemberId] = useState('')
@@ -105,11 +108,18 @@ export function AddUnplannedActualDialog({
               value={memberId}
               onValueChange={setMemberId}
               options={members
-                .filter((m) => m.isActive)
+                .filter((m) => m.isActive && !dailyManagedMemberIds?.has(m.id))
                 .map((m) => ({ value: m.id, label: m.name }))}
               placeholder="担当者を選択"
               searchPlaceholder="担当者を検索..."
             />
+            {dailyManagedMemberIds && dailyManagedMemberIds.size > 0 && (
+              <p className="text-xs text-muted-foreground">
+                日次の作業記録から集計している担当者（
+                {dailyManagedMemberIds.size}
+                人）は選べません。計画外の稼働は作業記録に付けてください
+              </p>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label>プロジェクト</Label>

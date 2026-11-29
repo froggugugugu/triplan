@@ -278,6 +278,14 @@ const NameCellRenderer = memo(function NameCellRenderer(
       >
         {formatProjectNameWithConfidence(data.name, data.confidence)}
       </span>
+      {data._node.systemKind === 'unplanned_work' && (
+        <span
+          className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground"
+          title="日次の作業記録で、計画の無い案件に付いた時間の受け皿です。担当者に計画値を入れると実績が移ります。進捗率には数えません"
+        >
+          自動作成
+        </span>
+      )}
     </div>
   )
 })
@@ -327,7 +335,10 @@ const ActionsCellRenderer = memo(function ActionsCellRenderer(
     onDelete: (project: Project) => void
   }
 
-  const childLevel = getChildLevel(data.level)
+  // 計画外作業タスク（自動作成）は葉のまま保つ。子は足せず、実績がある間は消せない
+  // （サーバーも拒否する。ここでは押せないことを先に示す）
+  const isSystemTask = data._node.systemKind === 'unplanned_work'
+  const childLevel = isSystemTask ? null : getChildLevel(data.level)
   const node = data._node
 
   return (
@@ -354,7 +365,11 @@ const ActionsCellRenderer = memo(function ActionsCellRenderer(
         type="button"
         className="rounded p-1 text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-900/30"
         onClick={() => context.onDelete(node)}
-        title="削除"
+        title={
+          isSystemTask
+            ? '削除（計画外の実績が残っている間は削除できません）'
+            : '削除'
+        }
       >
         <Trash2 className="h-3.5 w-3.5" />
       </button>

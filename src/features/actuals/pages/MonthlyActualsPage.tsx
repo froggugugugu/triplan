@@ -25,6 +25,7 @@ import { Input } from '@/shared/components/ui/input'
 import { Textarea } from '@/shared/components/ui/textarea'
 import { useToast } from '@/shared/hooks/use-toast'
 import { hasPermission } from '@/shared/types'
+import type { UnclassifiedSummaryRow } from '@/shared/types/daily-record'
 import {
   useActualsStore,
   useAssignmentStore,
@@ -33,6 +34,7 @@ import {
   useMembersStore,
   useProjectsStore,
 } from '@/stores'
+import { dailyManagedKey } from '@/stores/actuals-store'
 import { AddUnplannedActualDialog } from '../components/AddUnplannedActualDialog'
 import { CsvImportWizardDialog } from '../components/CsvImportWizardDialog'
 import { MonthlyActualsGrid } from '../components/MonthlyActualsGrid'
@@ -72,6 +74,10 @@ export function MonthlyActualsPage() {
   const addImportLog = useActualsStore((s) => s.addImportLog)
   const monthlyCloseEvents = useActualsStore((s) => s.monthlyCloseEvents)
   const closeMonthAction = useActualsStore((s) => s.closeMonth)
+  const dailyManagedMonths = useActualsStore((s) => s.dailyManagedMonths)
+  const loadUnclassifiedSummary = useActualsStore(
+    (s) => s.loadUnclassifiedSummary,
+  )
   const reopenMonthAction = useActualsStore((s) => s.reopenMonth)
   const workdaysPerMonth = useBudgetStore((s) => s.workdaysPerMonth)
   const hoursPerDay = useBudgetStore((s) => s.hoursPerDay)
@@ -101,6 +107,31 @@ export function MonthlyActualsPage() {
   const [closeReason, setCloseReason] = useState('')
   const [reopenDialogOpen, setReopenDialogOpen] = useState(false)
   const [reopenReason, setReopenReason] = useState('')
+
+  // この月の実績が日次の作業記録から集計されている担当者（その行は読み取り専用）
+  const dailyManagedMemberIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const member of members) {
+      if (dailyManagedMonths[dailyManagedKey(member.id, month)]) {
+        ids.add(member.id)
+      }
+    }
+    return ids
+  }, [members, dailyManagedMonths, month])
+
+  // 締める前の確認: 案件を選んでいない実績の作業記録（月次実績に入らない時間）
+  const [unclassified, setUnclassified] = useState<UnclassifiedSummaryRow[]>([])
+  useEffect(() => {
+    if (!closeDialogOpen) return
+    let cancelled = false
+    setUnclassified([])
+    void loadUnclassifiedSummary(month).then((rows) => {
+      if (!cancelled) setUnclassified(rows)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [closeDialogOpen, month, loadUnclassifiedSummary])
 
   // 締め・解除の実行権限（P1-b）。localモード=常時可（認証なし・単一ユーザー）、
   // postgresモード=governance:approve（admin/manager）。Layout.tsxのcanManageSettingsと同じ整理
@@ -192,7 +223,12 @@ export function MonthlyActualsPage() {
   // 計画（monthlyValues）には一切書き込まない。取込履歴を追記する
   const handleImportApply = useCallback(
     (plan: ImportPlan, fileName: string) => {
+      // 日次の作業記録から集計している担当者×月は取り込まない（作業記録が正）
+      const isManaged = (c: { memberId: string; month: string }) =>
+        Boolean(dailyManagedMonths[dailyManagedKey(c.memberId, c.month)])
+      const dailyManagedSkipped = plan.candidates.filter(isManaged).length
       for (const c of plan.candidates) {
+        if (isManaged(c)) continue
         if (c.assignmentId) {
           updateActualMonthlyValue(c.assignmentId, c.month, c.value)
         } else {
@@ -203,8 +239,8 @@ export function MonthlyActualsPage() {
         importedAt: new Date().toISOString(),
         fileName,
         targetMonths: plan.targetMonths,
-        appliedCount: plan.candidates.length,
-        skippedCount: plan.skips.length,
+        appliedCount: plan.candidates.length - dailyManagedSkipped,
+        skippedCount: plan.skips.length + dailyManagedSkipped,
         // ログのskippedReasonsは100件上限（スキーマ契約）で打ち切る
         skippedReasons: plan.skips.slice(0, 100),
         note: null,
@@ -213,13 +249,15 @@ export function MonthlyActualsPage() {
         monthlyActualsConfirmations.some((c) => c.month === m),
       )
       toast({
-        title: `${plan.candidates.length}件の実績を取り込みました`,
+        title: `${plan.candidates.length - dailyManagedSkipped}件の実績を取り込みました`,
         description:
-          confirmedTargets.length > 0
-            ? `確定済みの月（${confirmedTargets.join('、')}）が含まれます。内容を確認のうえ、必要なら再確定してください`
-            : plan.skips.length > 0
-              ? `${plan.skips.length}件をスキップしました（取込履歴を参照）`
-              : undefined,
+          dailyManagedSkipped > 0
+            ? `${dailyManagedSkipped}件は、日次の作業記録から集計している担当者・月のため取り込みませんでした`
+            : confirmedTargets.length > 0
+              ? `確定済みの月（${confirmedTargets.join('、')}）が含まれます。内容を確認のうえ、必要なら再確定してください`
+              : plan.skips.length > 0
+                ? `${plan.skips.length}件をスキップしました（取込履歴を参照）`
+                : undefined,
       })
     },
     [
@@ -227,6 +265,7 @@ export function MonthlyActualsPage() {
       addActualEntry,
       addImportLog,
       monthlyActualsConfirmations,
+      dailyManagedMonths,
       toast,
     ],
   )
@@ -381,6 +420,7 @@ export function MonthlyActualsPage() {
           rows={rows}
           onActualChange={handleActualChange}
           readOnly={isClosed}
+          dailyManagedMemberIds={dailyManagedMemberIds}
         />
       )}
 
@@ -464,6 +504,28 @@ export function MonthlyActualsPage() {
               placeholder="例: 10月分の支払確定"
             />
           </div>
+          {unclassified.length > 0 && (
+            <div
+              role="status"
+              className="rounded-md border border-border bg-muted/50 p-3 text-sm"
+            >
+              <p className="font-medium">
+                案件を選んでいない作業記録があります（月次実績に入っていません）
+              </p>
+              <ul className="mt-1 space-y-0.5 text-muted-foreground">
+                {unclassified.map((row) => (
+                  <li key={row.memberId}>
+                    {members.find((m) => m.id === row.memberId)?.name ??
+                      '（不明な担当者）'}
+                    : {row.count}件・{(row.minutes / 60).toFixed(2)}時間
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1 text-xs text-muted-foreground">
+                このまま締めることもできます。締めた後は、その月の作業記録を変更できません
+              </p>
+            </div>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setCloseDialogOpen(false)}>
               キャンセル
@@ -518,6 +580,7 @@ export function MonthlyActualsPage() {
         month={month}
         members={members}
         projects={projects}
+        dailyManagedMemberIds={dailyManagedMemberIds}
         onAdd={handleAddUnplanned}
       />
 

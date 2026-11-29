@@ -24,6 +24,7 @@ import {
   useAssignmentStore,
   useScheduleSettingsStore,
 } from '@/stores'
+import { dailyManagedKey } from '@/stores/actuals-store'
 import {
   formatAssignmentValue,
   formatProjectNameWithConfidence,
@@ -530,6 +531,8 @@ export function AssignmentTreeGrid({
     (s) => s.updateActualMonthlyValue,
   )
   const deleteAssignment = useAssignmentStore((s) => s.deleteAssignment)
+  // 日次の作業記録から集計している担当者×月（実績モードでは読み取り専用）
+  const dailyManagedMonths = useActualsStore((s) => s.dailyManagedMonths)
 
   // Gantt bar state
   const getPhaseSettings = useScheduleSettingsStore((s) => s.getSettings)
@@ -791,6 +794,21 @@ export function AssignmentTreeGrid({
           return
         }
 
+        // 実績モード: 日次の作業記録から集計している担当者×月は変えられない
+        // （セルは編集不可にしてあるが、貼り付け等の経路に備えてここでも戻す）
+        if (
+          showActual &&
+          dailyManagedMonths[dailyManagedKey(data.memberId, monthKey)]
+        ) {
+          toast({
+            title: '日次記録から集計されるため変更できません',
+            description: `${monthKey}の実績は、担当者の日次の作業記録から自動で集計されています`,
+            variant: 'destructive',
+          })
+          revertCell()
+          return
+        }
+
         // 契約単価対象範囲外への新規アサインをブロック（0へのクリアは常に許可）。
         // 実績モードは「実際にどう動いたか」の記録であり、契約範囲の制約対象にしない
         if (parsed > 0 && !showActual) {
@@ -842,6 +860,7 @@ export function AssignmentTreeGrid({
       showActual,
       toast,
       closedMonths,
+      dailyManagedMonths,
     ],
   )
 
@@ -851,7 +870,25 @@ export function AssignmentTreeGrid({
       headerComponent: MonthHeaderComponent,
       field: `month_${mk}` as keyof FlatRowData & string,
       width: 75,
-      editable: (params) => params.data?.type === 'member',
+      editable: (params) =>
+        params.data?.type === 'member' &&
+        !(
+          showActual &&
+          dailyManagedMonths[
+            dailyManagedKey(String(params.data.memberId ?? ''), mk)
+          ]
+        ),
+      cellClassRules: {
+        // 日次の作業記録から集計している実績は、編集できないことを見た目でも示す
+        'opacity-70 cursor-not-allowed': (params) =>
+          showActual &&
+          params.data?.type === 'member' &&
+          Boolean(
+            dailyManagedMonths[
+              dailyManagedKey(String(params.data.memberId ?? ''), mk)
+            ],
+          ),
+      },
       cellRenderer: MonthCellRenderer,
       valueSetter: (params) => {
         if (params.data) {
@@ -925,7 +962,7 @@ export function AssignmentTreeGrid({
       },
       ...monthCols,
     ]
-  }, [monthKeys, activeMembers])
+  }, [monthKeys, activeMembers, showActual, dailyManagedMonths])
 
   const defaultColDef = useMemo<ColDef>(
     () => ({

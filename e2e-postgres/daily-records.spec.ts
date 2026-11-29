@@ -497,6 +497,122 @@ test.describe('管理職が代理入力する', () => {
   })
 })
 
+test.describe('既存の画面との連携（日次で集計される月の扱い）', () => {
+  const UNPLANNED_CODE = 'DR02'
+  const UNPLANNED_NAME = '計画外検証案件'
+  let unplannedProjectId = ''
+
+  test('準備: 計画の無い案件への実績と、未分類の実績を本人が記録する', async ({
+    request,
+  }) => {
+    const api = await adminApi(request)
+    const project = await api.post('/api/projects', {
+      code: UNPLANNED_CODE,
+      name: UNPLANNED_NAME,
+      parentId: null,
+      level: 0,
+      status: 'active',
+      confidence: null,
+    })
+    unplannedProjectId = project.id
+    await api.post('/api/projects', {
+      code: `${UNPLANNED_CODE}-01`,
+      name: '運用',
+      parentId: unplannedProjectId,
+      level: 1,
+      status: 'not_started',
+      confidence: null,
+    })
+
+    const login = await request.post(`${API}/api/auth/login`, {
+      data: {
+        email: PERSONAS.partner.email,
+        password: PERSONAS.partner.password,
+      },
+    })
+    const headers = {
+      authorization: `Bearer ${(await login.json()).accessToken}`,
+    }
+    // 昨日 18:00〜19:00 を計画の無い案件へ、19:00〜20:00 を未分類で
+    for (const [projectId, startMinute] of [
+      [unplannedProjectId, 1080],
+      [null, 1140],
+    ] as const) {
+      const res = await request.post(`${API}/api/dailyRecords`, {
+        headers,
+        data: {
+          memberId: partnerMemberId,
+          projectId,
+          workDate: YESTERDAY,
+          startMinute,
+          endMinute: startMinute + 60,
+        },
+      })
+      expect(res.status(), await res.text()).toBe(201)
+    }
+  })
+
+  test('ダッシュボードに計画外稼働のアラートが出て、案件のアサイン画面へ移れる。WBSには「自動作成」と出る', async ({
+    page,
+  }) => {
+    await loginAs(page, PERSONAS.manager)
+    const alert = page.getByRole('link', {
+      name: new RegExp(
+        `${UNPLANNED_CODE} ${UNPLANNED_NAME}: E2E高橋（担当者）さんの計画外稼働`,
+      ),
+    })
+    await expect(alert).toBeVisible({ timeout: 15000 })
+    // 人月と換算時間だけ（金額を出さない）
+    // 1時間は 0.01 人月へ丸められ、時間は人月からの逆換算（概算）で出る
+    await expect(alert).toContainText(/0\.01人月（約\d+時間・換算）/)
+    await expect(alert).not.toContainText('円')
+    await alert.click()
+    await expect(page).toHaveURL(
+      new RegExp(`/assignment\\?projectId=${unplannedProjectId}`),
+    )
+
+    await page.goto(`/wbs?projectId=${unplannedProjectId}`)
+    await expect(page.getByText('計画外作業')).toBeVisible({ timeout: 15000 })
+    await expect(page.getByText('自動作成')).toBeVisible()
+  })
+
+  test('月次実績: 日次で集計される担当者の行は読み取り専用で、締める前に未分類の実績を知らせる', async ({
+    page,
+  }) => {
+    await loginAs(page, PERSONAS.manager)
+    await page.goto('/monthly-actuals')
+    await page.getByLabel('対象月').fill(YESTERDAY.slice(0, 7))
+
+    // 状態列に「日次記録から集計」と出る
+    const managed = page.locator('.ag-row', { hasText: '日次記録から集計' })
+    await expect(managed.first()).toBeVisible({ timeout: 15000 })
+    // 実績セルをダブルクリックしても編集が始まらない
+    await managed.first().locator('.ag-cell[col-id="actual"]').dblclick()
+    await expect(page.locator('.ag-cell-inline-editing')).toHaveCount(0)
+
+    // 計画外の実績の追加では、その担当者を選べない
+    await page.getByRole('button', { name: '計画外の実績を追加' }).click()
+    const addDialog = page.getByRole('dialog')
+    await expect(
+      addDialog.getByText(
+        /日次の作業記録から集計している担当者（1\s*人）は選べません/,
+      ),
+    ).toBeVisible()
+    await page.keyboard.press('Escape')
+
+    // 締めの確認に、未分類の実績（案件を選んでいない1時間）が出る
+    await page.getByRole('button', { name: 'この月を締める' }).click()
+    const closeDialog = page.getByRole('dialog')
+    await expect(
+      closeDialog.getByText('案件を選んでいない作業記録があります'),
+    ).toBeVisible()
+    await expect(
+      closeDialog.getByText(/E2E高橋（担当者）: 1件・1\.00時間/),
+    ).toBeVisible()
+    await closeDialog.getByRole('button', { name: 'キャンセル' }).click()
+  })
+})
+
 // 見た目の確認用。E2E_SCREENSHOT_DIR を指定したときだけ、週表示をライト／ダークで保存する
 test('画面の記録（スクリーンショット）', async ({ page }) => {
   const dir = process.env.E2E_SCREENSHOT_DIR

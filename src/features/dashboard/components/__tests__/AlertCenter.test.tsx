@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AppAlert } from '@/shared/utils/alert-utils'
 import { AlertCenter } from '../AlertCenter'
@@ -57,5 +58,37 @@ describe('AlertCenter', () => {
     )
     expect(screen.getByText('[納期]')).toBeInTheDocument()
     expect(screen.getByText('重大')).toBeInTheDocument()
+  })
+
+  it('対応する画面のあるアラートは文面がリンクになり、無いアラートは文字のまま', () => {
+    render(
+      <MemoryRouter>
+        <AlertCenter
+          alerts={[
+            {
+              key: 'unplanned-work-p1-m1',
+              severity: 'warning',
+              category: '要員',
+              message: 'P012 基幹刷新: 山田さんの計画外稼働 2026-11 0.35人月',
+              href: '/assignment?projectId=p1',
+            },
+            {
+              key: 'capacity-m1',
+              severity: 'warning',
+              category: '要員',
+              message: '山田のアサイン合計が上限を超えています',
+            },
+          ]}
+        />
+      </MemoryRouter>,
+    )
+    expect(
+      screen.getByRole('link', { name: /山田さんの計画外稼働/ }),
+    ).toHaveAttribute('href', '/assignment?projectId=p1')
+    // 反証: href の無いアラートまでリンクにしない
+    expect(screen.getAllByRole('link')).toHaveLength(1)
+    expect(
+      screen.getByText('山田のアサイン合計が上限を超えています'),
+    ).toBeVisible()
   })
 })
