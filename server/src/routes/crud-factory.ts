@@ -172,6 +172,14 @@ function isForeignKeyViolation(error: unknown): boolean {
   return getPgErrorCode(error) === '23503'
 }
 
+/** 排他制約（EXCLUDE）違反。日次の作業記録の「同じ担当者の枠は重ならない」が該当する */
+function isExclusionViolation(error: unknown): boolean {
+  return getPgErrorCode(error) === '23P01'
+}
+
+/** 排他制約違反のときに返す文言（日次の作業記録のルートの事前検証と同じ文言にそろえる） */
+export const OVERLAP_ERROR_MESSAGE = '他の作業記録と時間が重なっています'
+
 export async function withDbErrorHandling<T>(
   reply: FastifyReply,
   run: () => Promise<T>,
@@ -184,6 +192,10 @@ export async function withDbErrorHandling<T>(
   } catch (error) {
     if (isUniqueViolation(error)) {
       reply.code(409).send({ error: '既存のデータと重複しています' })
+      return undefined
+    }
+    if (isExclusionViolation(error)) {
+      reply.code(409).send({ error: OVERLAP_ERROR_MESSAGE })
       return undefined
     }
     if (isForeignKeyViolation(error)) {

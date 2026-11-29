@@ -12,7 +12,10 @@ server/
 │   │
 │   ├── db/
 │   │   ├── schema.ts      # Drizzle pgTable定義（29業務エンティティ + 認証系 + appSettings）
-│   │   ├── client.ts      # Drizzle DB クライアント初期化
+│   │   ├── client.ts      # Drizzle DB クライアント初期化。`Tx`（トランザクション内の実行子）と
+│   │   │                    `Executor`（dbとtxのどちらでも渡せる型）を公開
+│   │   ├── closed-months.ts # getClosedMonths(executor)=締め済み月の導出。ルート（assignments・projects）と
+│   │   │                    日次の作業記録の再集計が共用するためdb配下に置く（ルート同士の循環回避）
 │   │   ├── export-database.ts  # `GET /api/database/export`（admin限定）
 │   │   ├── import-database.ts  # `POST /api/database/import`（admin限定）
 │   │   └── migrate.ts     # DB マイグレーション実行スクリプト
@@ -93,6 +96,12 @@ server/
 │   │       │                     実績actualMonthlyValuesは検証対象外＝事実の記録。P1-b: 締め済み月の
 │   │       │                     値が変わる書込みをbeforeCreate/beforeUpdateの差分判定で400、
 │   │       │                     締め月に値を持つ行の削除をbeforeDeleteで400）
+│   │       ├── daily-records.ts # 日次の作業記録の専用ルート（CRUDファクトリ不使用）。GET（担当者×期間・最大62日）/
+│   │       │                     POST / PATCH（楽観ロック412）/ DELETE / managed-months / unclassified-summary。
+│   │       │                     **書けるのは本人（users.member_id一致。全ロール）か`daily-records:proxy`保持者**。
+│   │       │                     担当者ロック→検証→締めガード（400）→メモ規則（403）→重なり（409）→書込み→
+│   │       │                     担当者×月の再集計→監査（メモは伏せ字）を**1トランザクション**で行い、
+│   │       │                     応答に再集計の差分（assignments・projects・managedMonths）を載せる
 │   │       ├── schedule.ts     # scheduleEntries, dependencies
 │   │       ├── tech-tags.ts    # techTags, categories, subCategories
 │   │       ├── budget.ts       # divisionBudgets, budgetBreakdowns, budgetAdjustments,
@@ -130,6 +139,21 @@ server/
 │   │   │                    shared/utils/task-creation-core.tsをリエクスポート
 │   │   └── __tests__/     # config.test.ts, payload.test.ts
 │   │
+│   ├── daily-records/     # 日次の作業記録（postgres専用）のサーバー部品
+│   │   ├── clock.ts       # 基準日 getAsOf()（業務タイムゾーン`APP_TIME_ZONE`の今日。計上日がこれより前の枠が実績）。
+│   │   │                    `clock.now`はテストで差し替える（Date全体は偽装しない＝トークン期限を巻き込まない）
+│   │   ├── note-visibility.ts # メモの列秘匿（純関数）: canReadNote（本人 or そのメモを書いた利用者）・
+│   │   │                    canWriteNote（代理入力者は空か自作のメモだけ）・toViewerRecord（読めなければnoteキー自体を
+│   │   │                    落とす＝空のメモと区別させない）・監査用の伏せ字（`[非表示]`）
+│   │   ├── unplanned-task.ts # ensureUnplannedRow=計画外作業の受け皿。子のある案件は「計画外作業」タスク
+│   │   │                    （systemKind、案件ごとに1つ＝部分unique＋ON CONFLICT DO NOTHING→読み直し）、
+│   │   │                    子の無い案件は案件そのもの（taskId=案件id）に計画値なしの行を作る
+│   │   ├── reconcile.ts   # reconcileMemberMonth=担当者×月の再集計（冪等）。所有（daily_record_managed_months）の
+│   │   │                    upsert/削除・按分値の書込み（jsonbの `||` と `-` で行内アトミック）・空になった計画外行の削除・
+│   │   │                    監査への追記・差分の返却。締め済み月は何もしない。lockMember=**担当者単位**の
+│   │   │                    advisory lock（月をまたぐ枠のロック順と計画外行の二重作成を構造的に無くす）
+│   │   └── __tests__/     # note-visibility.test.ts
+│   │
 │   ├── audit/             # 汎用監査証跡
 │   │   ├── diff.ts        # 差分抽出（純関数）: diffChangedFields=更新前rowとpatchから
 │   │   │                    「実際に値が変わったフィールド」だけを{before,after}で返す。
@@ -158,6 +182,8 @@ server/
 │   │   ├── jwt.ts         # JWT 発行・検証
 │   │   ├── password.ts    # Argon2 ハッシュ・検証
 │   │   ├── rbac.ts        # ロール階層（admin ⊇ editor ⊇ viewer）・ロール検査ミドルウェア
+│   │   ├── viewer-member.ts # getViewerMemberId=利用者に紐づく担当者（users.member_id）を毎回DBから読む
+│   │   │                    （トークンは担当者idを持たない）。担当者の希望の閲覧範囲と日次の作業記録の本人判定が共用
 │   │   ├── api-key.ts     # 公開API v1のAPIキー認証。rpk_形式生成・SHA-256ハッシュ・
 │   │   │                    requireApiKey preHandler（lastUsedAtはfire-and-forget更新）
 │   │   ├── crypto.ts      # SSO clientSecret 暗号化（AES-256-GCM）
@@ -174,7 +200,8 @@ server/
 │   │
 │   └── __tests__/
 │       └── integration/
-│           └── full-stack.integration.test.ts  # Testcontainers（postgres:16）での統合テスト
+│           ├── full-stack.integration.test.ts  # Testcontainers（postgres:16）での統合テスト
+│           └── daily-records.integration.test.ts # 日次の作業記録（制約・再集計・専用ルート）の統合テスト
 │
 ├── openapi/
 │   └── v1.yaml            # 公開API v1のOpenAPI 3.0.3仕様書（正本。GET /api/v1/openapi.yamlで配信）

@@ -56,6 +56,19 @@ ai_usage_member_allocations: UNIQUE (division_id, fiscal_year, month, member_id,
 PostgreSQL 15+ の `NULLS NOT DISTINCT` で、`section_id=null` / `provider_id=null` を「部門全体」「プロバイダ未分類」として区別し、
 同一組み合わせの重複を防ぐ。従来の `UNIQUE` では null 同士は常に異なるため使えない。
 
+#### 4. 日次の作業記録 — 排他制約は手書きSQL、所有は別テーブル
+
+- `daily_records` の「同じ担当者の枠は時間が重ならない」は**排他制約**（`EXCLUDE USING gist`、`btree_gist`拡張）で守る。
+  drizzle-kitは排他制約を表現できないため、`0033_daily_records.sql` の末尾に手書きしている
+  （`db:generate`の差分には出ない。スキーマを作り直すときは手で持ち越す）。判定は「1970-01-01の0時からの分」の
+  半開区間で、アプリ側の`recordsOverlap`と同じ
+- 月次実績（`assignments.actual_monthly_values`）への反映は、担当者×月の**所有**を
+  `daily_record_managed_months` に記録する。所有があるので、案件枠が0件へ戻ったときに日次が書いたキーだけを消せ、
+  手入力しかない月には触らない
+- 再集計は担当者単位の advisory lock の下で、jsonbの `||`（キーの書込み）と `-`（キーの削除）を使う。
+  行を読んでから丸ごと書き戻さないので、同じ行の他の月のキーを巻き戻さない
+- `note_author_user_id`・`entered_by_user_id` は弱参照（usersへFKを張らない）
+
 ### 既知の制限事項
 
 **17個のZustandストア全てが`DataAdapter`経由へ移行完了**（2026-08-14、`docs/project.md`「17ストアの

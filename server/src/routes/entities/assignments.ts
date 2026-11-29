@@ -2,31 +2,14 @@ import { eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import { CreateAssignmentEntrySchema } from '@/shared/types'
 import { db } from '../../db/client.js'
-import { assignments, members, monthlyCloseEvents } from '../../db/schema.js'
+import { getClosedMonths } from '../../db/closed-months.js'
+import { assignments, members } from '../../db/schema.js'
 import { CrudValidationError, registerCrudRoutes } from '../crud-factory.js'
 
 type MonthlyValues = Record<string, number>
 
-/**
- * 締め済み月の集合をmonthly_close_eventsから導出する（P1-b月次締めハードロック）。
- * 月ごとにoccurredAt昇順の末尾イベントがcloseなら締め済み（クライアント側
- * actuals-storeの導出と同一セマンティクス）
- */
-export async function getClosedMonths(): Promise<Set<string>> {
-  const events = await db
-    .select()
-    .from(monthlyCloseEvents)
-    .orderBy(monthlyCloseEvents.occurredAt)
-  const latestAction = new Map<string, string>()
-  for (const e of events) {
-    latestAction.set(e.month, e.action)
-  }
-  const closed = new Set<string>()
-  for (const [month, action] of latestAction) {
-    if (action === 'close') closed.add(month)
-  }
-  return closed
-}
+// projects ルートなど既存の利用箇所のために再エクスポートする
+export { getClosedMonths }
 
 /**
  * 締め済み月の値が変わる書込みを検出する。beforeUpdateはmonthlyValues/

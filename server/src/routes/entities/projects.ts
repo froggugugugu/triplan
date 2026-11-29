@@ -41,6 +41,27 @@ async function validateCodeUniqueness(
   }
 }
 
+/**
+ * 応答用の行の正規化。description/background/purpose/completionCriteriaはクライアントZod
+ * スキーマ側で`.optional()`のみ（`.nullable()`を伴わない）。DBの未設定値（NULL）をそのまま
+ * 返すとJSON上null扱いになりZod検証に失敗するため、undefinedへ変換する。
+ * 日次の作業記録のルートも、自動作成した計画外作業タスクを同じ形で返すために使う
+ */
+export function normalizeProjectRow(
+  row: Record<string, unknown>,
+): Record<string, unknown> {
+  return {
+    ...row,
+    description: row.description ?? undefined,
+    background: row.background ?? undefined,
+    purpose: row.purpose ?? undefined,
+    completionCriteria: row.completionCriteria ?? undefined,
+    // .optional()のみのenumフィールド（未設定=frozen扱い）。NULLのままだと
+    // クライアント側のDatabaseSchema検証に弾かれる（export-database.tsと同じ対応）
+    evmUnitPriceMode: row.evmUnitPriceMode ?? undefined,
+  }
+}
+
 export default async function projectsRoutes(fastify: FastifyInstance) {
   registerCrudRoutes(fastify, {
     path: '/api/projects',
@@ -64,19 +85,7 @@ export default async function projectsRoutes(fastify: FastifyInstance) {
       }
       return data
     },
-    // description/background/purpose/completionCriteriaはクライアントZodスキーマ側で
-    // `.optional()`のみ（`.nullable()`を伴わない）。DBの未設定値（NULL）をそのまま
-    // 返すとJSON上null扱いになりZod検証に失敗するため、undefinedへ変換する
-    normalizeRow: (row) => ({
-      ...row,
-      description: row.description ?? undefined,
-      background: row.background ?? undefined,
-      purpose: row.purpose ?? undefined,
-      completionCriteria: row.completionCriteria ?? undefined,
-      // .optional()のみのenumフィールド（未設定=frozen扱い）。NULLのままだと
-      // クライアント側のDatabaseSchema検証に弾かれる（export-database.tsと同じ対応）
-      evmUnitPriceMode: row.evmUnitPriceMode ?? undefined,
-    }),
+    normalizeRow: normalizeProjectRow,
     // financials:readを持たないロール（partner）には受注金額をnullへマスクして返す
     // （nullはProjectSchema上有効な値＝「未設定」のためクライアントの検証を壊さない）
     redactRow: (row, role) =>

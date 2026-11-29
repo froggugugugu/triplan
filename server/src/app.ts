@@ -15,6 +15,7 @@ import assignmentsRoutes from './routes/entities/assignments.js'
 import budgetRoutes from './routes/entities/budget.js'
 import commerceRoutes from './routes/entities/commerce.js'
 import csvMappingRoutes from './routes/entities/csv-mapping.js'
+import dailyRecordsRoutes from './routes/entities/daily-records.js'
 import documentTemplatesRoutes from './routes/entities/document-templates.js'
 import estimateSnapshotsRoutes from './routes/entities/estimate-snapshots.js'
 import membersRoutes from './routes/entities/members.js'
@@ -52,6 +53,8 @@ export async function buildApp(): Promise<FastifyInstance> {
       redact: [
         'req.body.password',
         'req.body.apiToken',
+        // 日次の作業記録のメモ（本人の日記。管理者にも見せない）
+        'req.body.note',
         'req.headers.authorization',
         'req.headers.cookie',
       ],
@@ -126,6 +129,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await fastify.register(risksRoutes)
   await fastify.register(orgDesignRoutes)
   await fastify.register(actualsRoutes)
+  await fastify.register(dailyRecordsRoutes)
   await fastify.register(projectsRoutes)
   await fastify.register(scheduleRoutes)
   await fastify.register(wbsTemplatesRoutes)

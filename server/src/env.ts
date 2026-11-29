@@ -32,6 +32,26 @@ const envSchema = z.object({
     .string()
     .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'NOTIFY_DIGEST_TIMEはHH:MM形式')
     .optional(),
+  // 業務タイムゾーン（IANA名）。日次の作業記録の「今日」と、計上日が実績に変わる
+  // 日付の変わり目をこのタイムゾーンで決める
+  APP_TIME_ZONE: z
+    .string()
+    .min(1)
+    .default('Asia/Tokyo')
+    .refine(
+      (tz) => {
+        try {
+          new Intl.DateTimeFormat('en-CA', { timeZone: tz })
+          return true
+        } catch {
+          return false
+        }
+      },
+      {
+        message:
+          'APP_TIME_ZONEはIANAタイムゾーン名にしてください（例: Asia/Tokyo）',
+      },
+    ),
   // SSOプロバイダのclientSecretをAES-256-GCMで暗号化する鍵（64文字の16進数=32バイト）。
   // openssl rand -hex 32 で生成する
   SSO_ENCRYPTION_KEY: z

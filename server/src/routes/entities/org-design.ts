@@ -1,4 +1,3 @@
-import { eq } from 'drizzle-orm'
 import type { FastifyInstance } from 'fastify'
 import {
   CreateMemberPreferenceSchema,
@@ -6,8 +5,8 @@ import {
   UpdateMemberPreferenceSchema,
 } from '@/shared/types'
 import { hasPermission, type Role, requirePermission } from '../../auth/rbac.js'
-import { db } from '../../db/client.js'
-import { memberPreferences, orgDesignDrafts, users } from '../../db/schema.js'
+import { getViewerMemberId } from '../../auth/viewer-member.js'
+import { memberPreferences, orgDesignDrafts } from '../../db/schema.js'
 import { registerCrudRoutes } from '../crud-factory.js'
 
 /**
@@ -49,12 +48,11 @@ export default async function orgDesignRoutes(fastify: FastifyInstance) {
     filterRows: async (rows, user) => {
       const role = user.role as Role
       if (hasPermission(role, 'people:sensitive-read')) return rows
-      const [viewer] = await db
-        .select({ memberId: users.memberId })
-        .from(users)
-        .where(eq(users.id, user.id))
-        .limit(1)
-      return filterPreferencesForViewer(rows, role, viewer?.memberId)
+      return filterPreferencesForViewer(
+        rows,
+        role,
+        await getViewerMemberId(user.id),
+      )
     },
   })
 }
