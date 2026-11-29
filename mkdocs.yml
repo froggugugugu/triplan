@@ -1,0 +1,108 @@
+# Backstage TechDocs（MkDocs）の設定。catalog-info.yaml の
+# `backstage.io/techdocs-ref: dir:.` からこのファイルが読まれる。
+#
+# 手元で確かめる:
+#   pip install mkdocs-techdocs-core && mkdocs build --strict
+#   （または Backstage の CLI: npx @techdocs/cli serve）
+#
+# 文書を足したら `npm run docs:index` で nav と各フォルダの一覧を作り直し、
+# `npm run docs:check` で書式とリンクを検査する。
+site_name: triplan
+site_description: 年度単位で「人・モノ・金」を一体で計画・可視化するリソース計画 Web アプリのドキュメント
+docs_dir: docs
+
+plugins:
+  - techdocs-core
+
+# nav は最後のキーとして置く（生成マーカーより下は docs:index が毎回書き直すので、設定はマーカーより上に足す）。
+#
+# 図は mermaid のコードブロックで書いている。Backstage 側で TechDocs の Mermaid アドオン
+# （backstage-plugin-techdocs-addon-mermaid）を有効にすると図として描かれる。
+
+# --- ここから下は scripts/build-docs-index.mjs が生成する（手で編集しない） ---
+nav:
+  - ホーム: index.md
+  - "利用ガイド":
+      - 一覧: guide/index.md
+      - "利用ガイドの全体像": guide/overview.md
+      - "プロジェクト管理の基礎": guide/project-management.md
+      - "triplanの使い所（コンセプト）": guide/concept.md
+      - "はじめに（起動・初期設定・デモデータ）": guide/getting-started.md
+      - "計画を立てる（人・モノ）": guide/planning.md
+      - "見積と不確実性コーン": guide/estimation.md
+      - "予算とEVM": guide/budget.md
+      - "月次実績と締め（/monthly-actuals）": guide/actuals.md
+      - "マイワーク（自分のアサイン・作業記録・担当タスク）": guide/my-work.md
+      - "商流とレポート": guide/commerce.md
+      - "外部ツール連携（完了同期・通知・公開API）": guide/integration.md
+      - "外部ツール接続のセットアップ（無料アカウントで試す）": guide/external-tools-setup.md
+      - "権限とシステム設定": guide/admin.md
+      - "本番セルフホスト手順": guide/self-host.md
+  - "工程別ドキュメント（IPA 準拠）":
+      - 一覧: ipa/index.md
+      - "工程別ドキュメントの対応表（IPA 準拠33種）": ipa/document-map.md
+      - "業務要件定義書": ipa/business-requirements.md
+      - "機能要件定義書": ipa/functional-requirements.md
+      - "非機能要件定義書": ipa/non-functional-requirements.md
+      - "システム方式設計書": ipa/system-architecture.md
+      - "画面設計書": ipa/screen-design.md
+      - "帳票設計書": ipa/report-design.md
+      - "バッチ設計書": ipa/batch-design.md
+      - "データベース設計書": ipa/database-design.md
+      - "外部インタフェース設計書": ipa/external-interface-design.md
+      - "詳細設計書": ipa/detailed-design.md
+      - "開発方針書（コーディング規約）": ipa/development-policy.md
+      - "テスト実施方針書（共通）": ipa/test-policy.md
+      - "単体テスト計画書": ipa/unit-test-plan.md
+      - "結合テスト計画書": ipa/integration-test-plan.md
+      - "システムテスト計画書": ipa/system-test-plan.md
+      - "セキュリティテスト計画書": ipa/security-test-plan.md
+      - "性能・負荷テスト計画書": ipa/performance-test-plan.md
+      - "データ移行計画書": ipa/data-migration-plan.md
+      - "運用設計書": ipa/operation-design.md
+      - "リリース判定チェックリスト": ipa/release-checklist.md
+  - 開発者向け:
+      - "プロジェクト情報": project.md
+      - "アーキテクチャ": architecture.md
+      - "データモデル": data-model.md
+      - "開発パターン集": development-patterns.md
+  - 詳細リファレンス:
+      - 一覧: reference/index.md
+      - "機能リファレンス":
+          - 一覧: reference/project/index.md
+          - "ルーティング詳細・管理画面・マスタCSV一括登録": reference/project/routing.md
+          - "Zustandストア一覧（責務の詳細）": reference/project/stores.md
+          - "機能リファレンス: EVM・商流・帳票まわり": reference/project/features-evm-commerce.md
+          - "機能リファレンス: 外部連携（完了同期・API起票・公開API・通知）": reference/project/features-integration.md
+          - "機能リファレンス: 認証・権限・監査・全社設定": reference/project/features-auth-governance.md
+          - "データ永続化（デュアルバックエンド・DataAdapter配線・規模の制約）": reference/project/persistence.md
+      - "構成とテスト一覧":
+          - 一覧: reference/architecture/index.md
+          - "ディレクトリ構成: src/features/（projects〜budget）": reference/architecture/directory-features-a.md
+          - "ディレクトリ構成: src/features/（tech-tags〜admin）": reference/architecture/directory-features-b.md
+          - "ディレクトリ構成: src/shared/・infrastructure/・stores/・lib/": reference/architecture/directory-shared.md
+          - "API サーバー（server/）のディレクトリ構成": reference/architecture/server.md
+          - "テスト一覧: ストア": reference/architecture/tests-stores.md
+          - "テスト一覧: フィーチャー": reference/architecture/tests-features.md
+          - "テスト一覧: 共有レイヤー": reference/architecture/tests-shared.md
+          - "テスト一覧: インフラ・サーバー": reference/architecture/tests-infra-server.md
+          - "テスト一覧: E2E（e2e/・e2e-postgres/）": reference/architecture/tests-e2e.md
+      - "データモデル":
+          - 一覧: reference/data-model/index.md
+          - "スキーマ詳細: 案件・組織・担当者・スキル・アサイン・リスク・工数": reference/data-model/schemas-org-assignment.md
+          - "スキーマ詳細: スケジュール・WBS設定・テンプレート・技術タグ・認証・スナップショット": reference/data-model/schemas-schedule-wbs-master.md
+          - "スキーマ詳細: 予算（部門予算・AI利用費・SaaS・人員計画）": reference/data-model/schemas-budget.md
+          - "スキーマ詳細: EVM・商流・月次実績・完了同期・CSVマッピング・見積": reference/data-model/schemas-evm-commerce-actuals.md
+          - "Database統合スキーマ・フォームバリデーション": reference/data-model/database.md
+          - "重要なバリデーションルール": reference/data-model/validation-rules.md
+          - "Drizzle ORM スキーマ（server/src/db/schema.ts）": reference/data-model/drizzle.md
+      - "規約と過去の問題事例":
+          - 一覧: reference/patterns/index.md
+          - "デザインシステム": reference/patterns/design-system.md
+          - "数値入力（NumericInput）・UI規約": reference/patterns/numeric-input-ui.md
+          - "過去の問題事例: UI・AG Grid・スタイル": reference/patterns/pitfalls-ui-grid.md
+          - "過去の問題事例: ストア・永続化・DataAdapter": reference/patterns/pitfalls-stores-persistence.md
+          - "過去の問題事例: テスト・E2E": reference/patterns/pitfalls-testing.md
+          - "過去の問題事例: サーバー・DB・認証・権限・外部API": reference/patterns/pitfalls-server-auth.md
+          - "過去の問題事例: ツール・依存更新・ビルド": reference/patterns/pitfalls-tooling-deps.md
+          - "過去の問題事例: ドメインロジック・設計": reference/patterns/pitfalls-domain-design.md
