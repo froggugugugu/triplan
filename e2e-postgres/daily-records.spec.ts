@@ -641,6 +641,26 @@ test.describe('既存の画面との連携（日次で集計される月の扱�
     }
   })
 
+  test('未分類の実績を、時間軸（表示中の期間）と日記（月全体）で件数と時間つきで知らせる', async ({
+    page,
+  }) => {
+    await loginAs(page, PERSONAS.partner)
+    await openDay(page, YESTERDAY)
+    await expect(
+      page.getByText(
+        /表示中の期間に、未分類の実績が1件（\s*1時間\s*）あります/,
+      ),
+    ).toBeVisible({ timeout: 15000 })
+    await page.getByRole('button', { name: '月全体は日記で確認' }).click()
+    await expect(page).toHaveURL(/view=diary/)
+    await expect(
+      page.getByText(/未分類の実績が1件（\s*1時間\s*）あります/),
+    ).toBeVisible({ timeout: 15000 })
+    await expect(
+      page.getByRole('row', { name: /未分類（月次実績に入りません）/ }),
+    ).toBeVisible()
+  })
+
   test('ダッシュボードに計画外稼働のアラートが出て、案件のアサイン画面へ移れる。WBSには「自動作成」と出る', async ({
     page,
   }) => {

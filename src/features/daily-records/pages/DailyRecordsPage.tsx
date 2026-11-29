@@ -106,6 +106,7 @@ export function DailyRecordsPage() {
 
   const allRecords = useDailyRecordStore((s) => s.records)
   const asOf = useDailyRecordStore((s) => s.asOf)
+  const loadedRange = useDailyRecordStore((s) => s.range)
   const loadRange = useDailyRecordStore((s) => s.loadRange)
   const createRecord = useDailyRecordStore((s) => s.createRecord)
   const updateRecord = useDailyRecordStore((s) => s.updateRecord)
@@ -163,9 +164,17 @@ export function DailyRecordsPage() {
     if (memberId) void loadRange({ memberId, from, to })
   }, [memberId, from, to, loadRange])
 
+  // 読み込み済みの担当者×期間が表示中のものと一致するときだけ枠を出す。期間を切り替えた直後や
+  // 読み込みに失敗したときに、前の期間の枠で集計や重なりの判定をしないため
+  const isRangeLoaded =
+    loadedRange !== null &&
+    loadedRange.memberId === memberId &&
+    loadedRange.from === from &&
+    loadedRange.to === to
   const records = useMemo(
-    () => allRecords.filter((r) => r.memberId === memberId),
-    [allRecords, memberId],
+    () =>
+      isRangeLoaded ? allRecords.filter((r) => r.memberId === memberId) : [],
+    [allRecords, memberId, isRangeLoaded],
   )
 
   // ── 案件（名前・色・パレット）
@@ -521,7 +530,7 @@ export function DailyRecordsPage() {
         </fieldset>
       </div>
 
-      {canEdit ? (
+      {view === 'diary' ? null : canEdit ? (
         <ProjectPalette
           projects={paletteProjects}
           otherProjects={otherProjects}
@@ -534,10 +543,23 @@ export function DailyRecordsPage() {
         </p>
       )}
 
-      {(notice || (view !== 'diary' && unclassifiedActual.count > 0)) && (
+      {notice && (
         <p className="text-sm text-muted-foreground" role="status">
-          {notice ||
-            `未分類の実績が${unclassifiedActual.count}件（${formatDuration(unclassifiedActual.minutes)}）あります。案件を選ぶと月次実績に入ります。`}
+          {notice}
+        </p>
+      )}
+      {view !== 'diary' && unclassifiedActual.count > 0 && (
+        <p className="text-sm text-muted-foreground" role="status">
+          表示中の期間に、未分類の実績が{unclassifiedActual.count}件（
+          {formatDuration(unclassifiedActual.minutes)}
+          ）あります。案件を選ぶと月次実績に入ります。{' '}
+          <button
+            type="button"
+            className="underline underline-offset-2 hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
+            onClick={() => updateQuery({ view: 'diary' })}
+          >
+            月全体は日記で確認
+          </button>
         </p>
       )}
 
@@ -560,6 +582,11 @@ export function DailyRecordsPage() {
           {!isSelf && (
             <p className="text-sm text-muted-foreground">
               メモは本人だけが読めるため、ここには表示されません。
+            </p>
+          )}
+          {!isRangeLoaded && (
+            <p className="text-sm text-muted-foreground" role="status">
+              読み込み中…
             </p>
           )}
           <DiaryView
