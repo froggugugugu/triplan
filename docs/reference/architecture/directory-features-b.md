@@ -35,7 +35,7 @@ src/
 │   │   ├── steps/         # ツアーステップ定義（global, dashboard, team, projects, wbs, schedule, assignment）
 │   │   └── utils/         # tour-route-map + __tests__/
 │   │
-│   ├── my-tasks/          # 自分の担当（/my-tasks、postgresモード専用）
+│   ├── my-tasks/          # マイワーク（/my-work=自分のアサイン、/my-tasks=担当タスク。postgresモード専用）
 │   │   └── pages/         # MyTasksPage（ログインユーザーに紐づく担当者のアサインから
 │   │                        今年度に配分のあるタスクを期日順に一覧。金額を一切表示しない
 │   │                        ＝partnerにも開ける。未紐づけユーザーには案内を表示）

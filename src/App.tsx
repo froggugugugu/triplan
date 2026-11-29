@@ -18,6 +18,11 @@ const MonthlyActualsPage = lazy(() =>
     default: m.MonthlyActualsPage,
   })),
 )
+const MyWorkPage = lazy(() =>
+  import('@/features/my-tasks/pages/MyWorkPage').then((m) => ({
+    default: m.MyWorkPage,
+  })),
+)
 const MyTasksPage = lazy(() =>
   import('@/features/my-tasks/pages/MyTasksPage').then((m) => ({
     default: m.MyTasksPage,
@@ -380,6 +385,14 @@ function App() {
                       element={<Navigate to="/admin/companies" replace />}
                     />
                     <Route path="/reports" element={<ReportsPage />} />
+                    <Route
+                      path="/my-work"
+                      element={
+                        <RequireAuth>
+                          <MyWorkPage />
+                        </RequireAuth>
+                      }
+                    />
                     <Route
                       path="/my-tasks"
                       element={

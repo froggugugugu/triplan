@@ -1,6 +1,7 @@
 import { ExternalLink } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
+import { MyWorkTabs } from '@/shared/components/MyWorkTabs'
 import { PageHeader } from '@/shared/components/PageHeader'
 import {
   Card,
@@ -58,6 +59,7 @@ export function MyTasksPage() {
   if (!memberId) {
     return (
       <div className="space-y-4">
+        <MyWorkTabs />
         <PageHeader title="自分の担当" />
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground text-sm">
@@ -77,6 +79,7 @@ export function MyTasksPage() {
 
   return (
     <div className="space-y-4">
+      <MyWorkTabs />
       <PageHeader
         title="自分の担当"
         description={

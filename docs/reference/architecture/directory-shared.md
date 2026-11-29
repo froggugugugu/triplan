@@ -16,6 +16,8 @@ src/
 │   │   │                    features/reportsから移設（features/adminから使うため。
 │   │   │                    features間の直接依存は禁止）
 │   │   ├── InfoTip.tsx    # 補足説明をアイコンに畳む（ホバー・フォーカス・クリックで開く）。常時表示すると折り返す長さの説明に使う
+│   │   ├── TabNav.tsx     # 画面を切り替えるタブ列（URLリンク）。ワークスペースとマイワークで共用
+│   │   ├── MyWorkTabs.tsx # マイワークのタブ定義とisMyWorkPath（サイドバーの現在地判定）
 │   │   ├── PageHeader.tsx # 全画面共通のページ見出し（タイトル・説明・titleAddon・actions）
 │   │   ├── ProjectWorkspaceBar.tsx # プロジェクト単位5画面の共通バー（セレクタ＋タブ）。isProjectWorkspacePathも提供
 │   │   ├── Layout.tsx     # アプリ全体のレイアウト（ナビゲーション・アカウントメニュー・
@@ -187,6 +189,7 @@ src/
       │                         持たない**ためアサインからの派生表示で、データ追加はしない。
       │                         行ごとに解決するとO(タスク数 × アサイン数)になるため
       │                         呼び出し側（WbsPage）が一度だけMapを構築して渡す
+      ├── my-work-utils.ts    # マイワークのアサイン俯瞰（自分の配分をルート案件×月へ畳む純関数。金額を扱わない）
       ├── my-task-utils.ts    # 「自分の担当タスク」の行モデル（純関数）。
 │       │                         buildMyTaskRows=自分に配分があるタスクを期日の近い順
 │       │                         （期日なしは末尾）で返す。対象月の配分が全て0のアサイン・

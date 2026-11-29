@@ -1,5 +1,4 @@
-import { NavLink } from 'react-router-dom'
-import { cn } from '@/lib/utils'
+import { TabNav } from '@/shared/components/TabNav'
 import { Combobox } from '@/shared/components/ui/combobox'
 import { useCanViewFinancials } from '@/shared/hooks/use-financial-visibility'
 
@@ -74,24 +73,10 @@ export function ProjectWorkspaceBar({
           className="w-[360px] max-w-full"
         />
       </div>
-      <nav aria-label="プロジェクトの画面" className="flex gap-1">
-        {tabs.map(({ to, label }) => (
-          <NavLink
-            key={to}
-            to={`${to}${query}`}
-            className={({ isActive }) =>
-              cn(
-                '-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors',
-                isActive
-                  ? 'border-primary text-primary'
-                  : 'border-transparent text-muted-foreground hover:text-foreground',
-              )
-            }
-          >
-            {label}
-          </NavLink>
-        ))}
-      </nav>
+      <TabNav
+        ariaLabel="プロジェクトの画面"
+        tabs={tabs.map(({ to, label }) => ({ to: `${to}${query}`, label }))}
+      />
     </div>
   )
 }

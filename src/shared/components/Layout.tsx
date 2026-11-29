@@ -25,6 +25,7 @@ import {
   GlobalSearchDialog,
   GlobalSearchTrigger,
 } from '@/shared/components/GlobalSearchDialog'
+import { isMyWorkPath } from '@/shared/components/MyWorkTabs'
 import { isProjectWorkspacePath } from '@/shared/components/ProjectWorkspaceBar'
 import { Button } from '@/shared/components/ui/button'
 import {
@@ -62,7 +63,7 @@ interface NavItem {
 
 /**
  * サイドバーのナビゲーション。「何を見たいか」の単位でグループ化する:
- * - 先頭（見出しなし）: 毎日・毎週の入口（ダッシュボード／ポートフォリオ／自分の担当）
+ * - 先頭（見出しなし）: 毎日・毎週の入口（ダッシュボード／ポートフォリオ／マイワーク）
  * - プロジェクト: 一覧と、1プロジェクトを掘り下げるワークスペース
  *   （サマリー・見積・WBS・スケジュール・アサインはワークスペース内のタブ。
  *   以前は5画面がサイドバーに並び、移動のたびにプロジェクトを選び直す必要があった）
@@ -87,12 +88,14 @@ const navSections: { heading: string | null; items: NavItem[] }[] = [
         tourId: 'nav-portfolio',
       },
       {
-        to: '/my-tasks',
-        label: '自分の担当',
+        // 担当者本人の入口。アサイン・担当タスク（・作業記録）をタブで切り替える
+        to: '/my-work',
+        label: 'マイワーク',
         icon: UserCheck,
-        tourId: 'nav-my-tasks',
+        tourId: 'nav-my-work',
         // ログインユーザーと担当者の紐づけが前提のためpostgresモード専用
         authenticatedOnly: true,
+        isActive: isMyWorkPath,
       },
     ],
   },

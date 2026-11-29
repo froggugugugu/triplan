@@ -265,6 +265,29 @@ test.describe('P5 高橋（partner・協力会社のPM）', () => {
     await expect(navLink(page, /月次明細/)).toHaveCount(0)
   })
 
+  // 担当者本人の入口。金額を出さない画面なので協力会社にも開ける
+  test('マイワークからアサインと担当タスクをタブで行き来できる', async ({
+    page,
+  }) => {
+    await loginAs(page, PERSONAS.partner)
+    await page.getByRole('link', { name: 'マイワーク' }).click()
+    await expect(
+      page.getByRole('heading', { name: '自分のアサイン' }),
+    ).toBeVisible()
+
+    const tabs = page.getByRole('navigation', { name: 'マイワークの画面' })
+    await tabs.getByRole('link', { name: '担当タスク' }).click()
+    await expect(
+      page.getByRole('heading', { name: '自分の担当' }),
+    ).toBeVisible()
+    // 配下の画面にいる間もサイドバーはマイワークを現在地として示す
+    await expect(page.getByRole('link', { name: 'マイワーク' })).toHaveClass(
+      /text-primary/,
+    )
+    await tabs.getByRole('link', { name: 'アサイン' }).click()
+    await expect(page).toHaveURL(/\/my-work$/)
+  })
+
   test('反証: 予算画面へ直接URLで入っても内容が出ない（フェイルクローズ）', async ({
     page,
   }) => {
