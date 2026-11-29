@@ -855,3 +855,105 @@ describe('useAssignmentStore', () => {
     })
   })
 })
+
+describe('日次管理の月のガードと、サーバー確定行の取り込み', () => {
+  const ROW = '00000000-0000-0000-0000-0000000000a1'
+  const entry = (
+    overrides: Partial<AssignmentEntry> = {},
+  ): AssignmentEntry => ({
+    id: ROW,
+    projectId: PROJECT_ID,
+    taskId: TASK_ID,
+    memberId: MEMBER_ID,
+    monthlyValues: { '2026-11': 0.5 },
+    actualMonthlyValues: { '2026-11': 0.05 },
+    createdAt: '2026-11-01T00:00:00.000Z',
+    updatedAt: '2026-11-01T00:00:00.000Z',
+    ...overrides,
+  })
+  const toastTitles = async () => {
+    const { toast } = await import('@/shared/hooks/use-toast')
+    return vi.mocked(toast).mock.calls.map((c) => String(c[0]?.title))
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useAssignmentStore.setState({ assignments: [entry()] })
+    useActualsStore.setState({
+      monthlyCloseEvents: [],
+      dailyManagedMonths: { [`${MEMBER_ID}:2026-11`]: true },
+    })
+  })
+
+  it('日次管理の月の実績は変えられない（通信せず、理由を伝える）', async () => {
+    useAssignmentStore.getState().updateActualMonthlyValue(ROW, '2026-11', 0.4)
+    useAssignmentStore.getState().updateActualMonthlyValue(ROW, '2026-11', null)
+    expect(mockUpdate).not.toHaveBeenCalled()
+    expect(
+      useAssignmentStore.getState().assignments[0]?.actualMonthlyValues,
+    ).toEqual({ '2026-11': 0.05 })
+    expect(await toastTitles()).toEqual([
+      '日次記録から集計されるため変更できません',
+      '日次記録から集計されるため変更できません',
+    ])
+  })
+
+  it('日次管理の月へ計画外の実績を足せない（既存の行・新しい行のどちらも）', async () => {
+    const store = useAssignmentStore.getState()
+    store.addActualEntry(PROJECT_ID, TASK_ID, MEMBER_ID, '2026-11', 0.2)
+    store.addActualEntry(
+      PROJECT_ID,
+      '00000000-0000-0000-0000-0000000000b9',
+      MEMBER_ID,
+      '2026-11',
+      0.2,
+    )
+    expect(mockUpdate).not.toHaveBeenCalled()
+    expect(mockCreate).not.toHaveBeenCalled()
+    expect(useAssignmentStore.getState().assignments).toHaveLength(1)
+  })
+
+  it('反証: 日次管理でない月・他の担当者は従来どおり変えられる', async () => {
+    useAssignmentStore.getState().updateActualMonthlyValue(ROW, '2026-10', 0.3)
+    expect(mockUpdate).toHaveBeenCalledTimes(1)
+    useAssignmentStore
+      .getState()
+      .addActualEntry(
+        PROJECT_ID,
+        TASK_ID,
+        '00000000-0000-0000-0000-0000000000c9',
+        '2026-11',
+        0.2,
+      )
+    expect(mockCreate).toHaveBeenCalledTimes(1)
+    expect(await toastTitles()).toEqual([])
+  })
+
+  it('サーバー確定行で置き換え・追加し、消えた行を除く（通信しない）', () => {
+    const untouched = entry({ id: '00000000-0000-0000-0000-0000000000a2' })
+    const removed = entry({ id: '00000000-0000-0000-0000-0000000000a3' })
+    useAssignmentStore.setState({ assignments: [entry(), untouched, removed] })
+    const replaced = entry({
+      actualMonthlyValues: { '2026-11': 0.1 },
+      updatedAt: '2026-11-11T00:00:00.000Z',
+    })
+    const added = entry({ id: '00000000-0000-0000-0000-0000000000a4' })
+
+    useAssignmentStore
+      .getState()
+      .mergeServerAssignments([replaced, added], [removed.id])
+
+    const rows = useAssignmentStore.getState().assignments
+    expect(rows.map((r) => r.id)).toEqual([ROW, untouched.id, added.id])
+    expect(rows[0]).toBe(replaced)
+    expect(rows[1]).toBe(untouched)
+    expect(mockList).not.toHaveBeenCalled()
+    expect(mockUpdate).not.toHaveBeenCalled()
+  })
+
+  it('取り込むものが無ければ state を作り直さない', () => {
+    const before = useAssignmentStore.getState().assignments
+    useAssignmentStore.getState().mergeServerAssignments([], [])
+    expect(useAssignmentStore.getState().assignments).toBe(before)
+  })
+})

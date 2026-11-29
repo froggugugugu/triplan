@@ -24,6 +24,11 @@ interface ProjectsState {
   updateProject: (data: UpdateProject) => void
   updateProjectsBatch: (updates: UpdateProject[]) => void
   deleteProject: (id: string) => void
+  /**
+   * サーバーが作った案件・タスクをローカルへ取り込む（同じidは置き換え・無ければ追加）。
+   * 日次の作業記録の再集計で自動作成された計画外作業タスクを、読み直さずに反映する。通信はしない
+   */
+  mergeServerProjects: (rows: readonly Project[]) => void
   // Selectors
   getProjectById: (id: string) => Project | undefined
   getProjectsByLevel: (level: Project['level']) => Project[]
@@ -278,6 +283,22 @@ export const useProjectsStore = create<ProjectsState>()((set, get) => ({
 
   getProjectsByParentId: (parentId) => {
     return get().projects.filter((p) => p.parentId === parentId)
+  },
+
+  mergeServerProjects: (rows) => {
+    if (rows.length === 0) return
+    const incoming = new Map(
+      rows.map((row) => [
+        row.id,
+        { ...row, level: migrateProjectLevel(row.level as string | number) },
+      ]),
+    )
+    const kept = get().projects.map((p) => {
+      const replacement = incoming.get(p.id)
+      if (replacement) incoming.delete(p.id)
+      return replacement ?? p
+    })
+    set({ projects: [...kept, ...incoming.values()] })
   },
 
   getProjectTree: () => {

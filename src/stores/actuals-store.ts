@@ -7,6 +7,7 @@ import type {
   MonthlyActualsConfirmation,
   MonthlyCloseEvent,
 } from '@/shared/types/actuals'
+import type { DailyManagedMonthChange } from '@/shared/types/daily-record'
 import {
   describeSaveFailure,
   isConflictError,
@@ -22,8 +23,25 @@ interface ActualsState {
   monthlyActualsConfirmations: MonthlyActualsConfirmation[]
   actualsImportLogs: ActualsImportLog[]
   monthlyCloseEvents: MonthlyCloseEvent[]
+  /**
+   * 日次の作業記録が月次実績を所有している担当者×月の索引（キーは `担当者id:YYYY-MM`）。
+   * 該当する月の実績は日次の集計が正なので、手入力・CSV取込を止めるために使う。
+   * local モードでは常に空
+   */
+  dailyManagedMonths: Record<string, true>
 
   loadActualsData: () => void
+
+  /** 日次管理の索引をサーバーから読む（postgres モードのみ。local モードでは何もしない） */
+  loadDailyManagedMonths: () => void
+
+  /** その担当者×月の実績が、日次の作業記録から集計されているか */
+  isDailyManaged: (memberId: string, month: string) => boolean
+
+  /** 作業記録の書込みの応答に含まれる「所有の変化」を索引へ反映する */
+  applyDailyManagedChanges: (
+    changes: readonly DailyManagedMonthChange[],
+  ) => void
 
   /**
    * 対象月を確定する（既に確定済みならconfirmedAtを更新＝再確定）。
@@ -67,6 +85,11 @@ function latestEventFor(
     .at(-1)
 }
 
+/** 日次管理の索引のキー */
+export function dailyManagedKey(memberId: string, month: string): string {
+  return `${memberId}:${month}`
+}
+
 function notifyPersistenceFailure(action: string, error: unknown) {
   toast({
     // 楽観ロックの競合（412）は障害ではなく並行編集の結果なので、
@@ -88,8 +111,42 @@ export const useActualsStore = create<ActualsState>()((set, get) => ({
   monthlyActualsConfirmations: [],
   actualsImportLogs: [],
   monthlyCloseEvents: [],
+  dailyManagedMonths: {},
+
+  loadDailyManagedMonths: () => {
+    const api = getDataAdapter().dailyRecords
+    if (!api) return
+    // 索引は担当者×月の組だけで小さいため、期間を区切らず全件を持つ
+    api
+      .listManagedMonths({ from: '1970-01', to: '9999-12' })
+      .then((rows) => {
+        const dailyManagedMonths: Record<string, true> = {}
+        for (const row of rows) {
+          dailyManagedMonths[dailyManagedKey(row.memberId, row.month)] = true
+        }
+        set({ dailyManagedMonths })
+      })
+      .catch((error: unknown) => notifyPersistenceFailure('読み込み', error))
+  },
+
+  isDailyManaged: (memberId, month) => {
+    return get().dailyManagedMonths[dailyManagedKey(memberId, month)] === true
+  },
+
+  applyDailyManagedChanges: (changes) => {
+    if (changes.length === 0) return
+    const next = { ...get().dailyManagedMonths }
+    for (const change of changes) {
+      const key = dailyManagedKey(change.memberId, change.month)
+      if (change.managed) next[key] = true
+      else delete next[key]
+    }
+    set({ dailyManagedMonths: next })
+  },
 
   loadActualsData: () => {
+    // 実績を扱う画面は、日次管理の月（手で変えられない月）も一緒に知っている必要がある
+    get().loadDailyManagedMonths()
     getDataAdapter()
       .list('monthlyActualsConfirmations')
       .then((monthlyActualsConfirmations) =>

@@ -1,5 +1,7 @@
 import { z } from 'zod'
+import type { AssignmentEntry } from './assignment'
 import { DateOnlySchema } from './date-only'
+import type { Project } from './project'
 
 /**
  * 日次の作業記録（/daily-records。postgres モード専用）。
@@ -75,3 +77,50 @@ export type DailyRecord = z.infer<typeof DailyRecordSchema>
 /** JSON エクスポートの形。メモは含めない（バックアップは pg_dump を正とする。ARCH §15 #3） */
 export const DailyRecordExportSchema = DailyRecordBaseSchema
 export type DailyRecordExport = z.infer<typeof DailyRecordExportSchema>
+
+/** 一覧の応答。`asOf` は業務タイムゾーンの今日（この日付より前の計上日が実績） */
+export interface DailyRecordListResult {
+  asOf: string
+  timeZone: string
+  records: DailyRecord[]
+}
+
+/** 部分更新の入力。担当者は変えられない。`note` は読めないメモなら送らない */
+export type DailyRecordPatch = Partial<
+  Pick<
+    DailyRecordInput,
+    'projectId' | 'workDate' | 'startMinute' | 'endMinute' | 'note'
+  >
+>
+
+/** 日次の集計が月次実績を所有している担当者×月（その月の実績は手で変えられない） */
+export interface DailyManagedMonth {
+  memberId: string
+  month: string
+}
+
+export interface DailyManagedMonthChange extends DailyManagedMonth {
+  managed: boolean
+}
+
+/**
+ * 書込みの応答。枠と一緒に、同じトランザクションで行われた月次実績への再集計の結果が返る。
+ * クライアントはこれを各ストアへ反映する（アサインを読み直さなくてよい）
+ */
+export interface DailyRecordWriteResult {
+  /** 作成・変更した枠（自分が読める形）。削除のときは null */
+  record: DailyRecord | null
+  /** 再集計で値が変わった・新しく作ったアサイン行（サーバー確定行） */
+  assignments: AssignmentEntry[]
+  removedAssignmentIds: string[]
+  /** 新しく作った計画外作業タスク */
+  projects: Project[]
+  managedMonths: DailyManagedMonthChange[]
+}
+
+/** 実績になった未分類の枠の担当者別集計（締め前の警告用） */
+export interface UnclassifiedSummaryRow {
+  memberId: string
+  count: number
+  minutes: number
+}

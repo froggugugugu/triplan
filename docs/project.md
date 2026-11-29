@@ -175,7 +175,8 @@ Node.js 22以上・npm 11以上が必要（2026-08-22にNode 20から引き上�
 | `org-design-store` | 組織設計の試算の案（本番の課・所属は読むだけ） |
 | `member-preference-store` | 担当者の希望（本人了解済み・1担当者1件） |
 | `change-request-store` / `billing-milestone-store` | 変更管理／請求マイルストン |
-| `actuals-store` | 月次実績の確定マーク・CSV取込履歴・月次締めイベント |
+| `actuals-store` | 月次実績の確定マーク・CSV取込履歴・月次締めイベント・日次管理の担当者×月の索引 |
+| `daily-record-store` | 日次の作業記録（postgresモード専用。表示中の担当者×期間の枠・楽観的更新・再集計結果の他ストアへの反映） |
 | `task-sync-store` | 外部完了同期ログ（追記専用） |
 | `csv-mapping-store` | 汎用CSVマッピングプロファイル |
 | `tech-tags-store` | 技術タグ・カテゴリ・サブカテゴリ（マスタをシード） |

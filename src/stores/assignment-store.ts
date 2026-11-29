@@ -38,6 +38,15 @@ interface AssignmentState {
   ) => void
   deleteAssignment: (id: string) => void
   deleteByTask: (taskId: string) => void
+  /**
+   * サーバーが確定したアサイン行をローカルへ取り込む（同じidは置き換え・無ければ追加・
+   * 指定idは除く）。日次の作業記録の書込みで再集計された行を、読み直さずに反映するために使う。
+   * 通信はしない
+   */
+  mergeServerAssignments: (
+    rows: readonly AssignmentEntry[],
+    removedIds?: readonly string[],
+  ) => void
 
   // Selectors
   getByProject: (projectId: string) => AssignmentEntry[]
@@ -79,6 +88,22 @@ function getClosedMonths(): Set<string> {
     if (state.isMonthClosed(month)) closed.add(month)
   }
   return closed
+}
+
+/**
+ * 日次管理の担当者×月なら、理由を知らせて true を返す（D2・FR-009）。
+ * 日次管理の月の実績は日次の作業記録からの集計が正で、手では変えられない
+ */
+function rejectIfDailyManaged(memberId: string, monthKey: string): boolean {
+  if (!useActualsStore.getState().isDailyManaged(memberId, monthKey)) {
+    return false
+  }
+  toast({
+    title: '日次記録から集計されるため変更できません',
+    description: `${monthKey}の実績は、担当者の日次の作業記録から自動で集計されています。修正は作業記録で行ってください`,
+    variant: 'destructive',
+  })
+  return true
 }
 
 /**
@@ -266,6 +291,7 @@ export const useAssignmentStore = create<AssignmentState>()((set, get) => ({
     const previous = get().assignments
     const existing = previous.find((a) => a.id === id)
     if (!existing) return
+    if (rejectIfDailyManaged(existing.memberId, monthKey)) return
 
     const now = new Date().toISOString()
     const newActuals = { ...(existing.actualMonthlyValues ?? {}) }
@@ -310,6 +336,7 @@ export const useAssignmentStore = create<AssignmentState>()((set, get) => ({
       notifyClosedMonth(monthKey)
       return
     }
+    if (rejectIfDailyManaged(memberId, monthKey)) return
     const previous = get().assignments
     const existing = previous.find(
       (a) =>
@@ -413,6 +440,20 @@ export const useAssignmentStore = create<AssignmentState>()((set, get) => ({
       set({ assignments: previous })
       notifyPersistenceFailure('削除', error)
     })
+  },
+
+  mergeServerAssignments: (rows, removedIds = []) => {
+    if (rows.length === 0 && removedIds.length === 0) return
+    const incoming = new Map(rows.map((row) => [row.id, row]))
+    const removed = new Set(removedIds)
+    const kept = get()
+      .assignments.filter((a) => !removed.has(a.id))
+      .map((a) => {
+        const replacement = incoming.get(a.id)
+        if (replacement) incoming.delete(a.id)
+        return replacement ?? a
+      })
+    set({ assignments: [...kept, ...incoming.values()] })
   },
 
   getByProject: (projectId) => {

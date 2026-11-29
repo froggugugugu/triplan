@@ -793,3 +793,60 @@ describe('deleteProject × 月次締めガード（P1-b段階2）', () => {
     expect(mockRemove).not.toHaveBeenCalled()
   })
 })
+
+describe('mergeServerProjects（サーバーが作ったタスクの取り込み）', () => {
+  const base = {
+    code: 'P001',
+    name: '案件',
+    parentId: null,
+    level: 0,
+    status: 'active' as const,
+    confidence: null,
+    completed: false,
+    createdAt: '2026-11-01T00:00:00.000Z',
+    updatedAt: '2026-11-01T00:00:00.000Z',
+  }
+  const ROOT = '00000000-0000-4000-8000-0000000000a1'
+  const TASK = '00000000-0000-4000-8000-0000000000a2'
+
+  beforeEach(() => {
+    vi.clearAllMocks()
+    useProjectsStore.setState({ projects: [{ ...base, id: ROOT }] })
+  })
+
+  it('無いidは追加し、同じidは置き換える（通信しない）', () => {
+    const task: Project = {
+      ...base,
+      id: TASK,
+      code: 'P001-02',
+      name: '計画外作業',
+      parentId: ROOT,
+      level: 1,
+      systemKind: 'unplanned_work',
+    }
+    useProjectsStore.getState().mergeServerProjects([task])
+    expect(useProjectsStore.getState().projects.map((p) => p.id)).toEqual([
+      ROOT,
+      TASK,
+    ])
+
+    useProjectsStore
+      .getState()
+      .mergeServerProjects([{ ...task, name: '改名した計画外作業' }])
+    const projects = useProjectsStore.getState().projects
+    expect(projects).toHaveLength(2)
+    expect(projects[1]?.name).toBe('改名した計画外作業')
+    expect(mockList).not.toHaveBeenCalled()
+    expect(mockCreate).not.toHaveBeenCalled()
+    // ツリーにも葉として現れる
+    expect(
+      useProjectsStore.getState().getProjectTree()[0]?.children[0]?.id,
+    ).toBe(TASK)
+  })
+
+  it('反証: 取り込むものが無ければ state を作り直さない', () => {
+    const before = useProjectsStore.getState().projects
+    useProjectsStore.getState().mergeServerProjects([])
+    expect(useProjectsStore.getState().projects).toBe(before)
+  })
+})

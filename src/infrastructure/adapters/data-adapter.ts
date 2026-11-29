@@ -1,4 +1,5 @@
 import type { AppSettingsPatch, Database } from '@/shared/types'
+import type { DailyRecordsApi } from './daily-records-api'
 import type {
   EntityCreateInput,
   EntityMap,
@@ -73,6 +74,12 @@ export interface DataAdapter {
   // インポート/エクスポート/移行用の「丸ごと」操作。通常のストア操作からは呼ばない
   loadDatabase(): Promise<Database>
   importDatabase(db: Database): Promise<void>
+
+  /**
+   * 日次の作業記録の通信口。postgres モードだけが持つ（local モードでは undefined）。
+   * 呼び出し側は存在を確かめてから使う
+   */
+  readonly dailyRecords?: DailyRecordsApi
 
   readonly capabilities: {
     mode: 'local' | 'postgres'

@@ -355,3 +355,56 @@ describe('useActualsStore', () => {
     })
   })
 })
+
+describe('日次管理の索引（dailyManagedMonths）', () => {
+  const MEMBER = '00000000-0000-4000-8000-0000000000a1'
+  const OTHER = '00000000-0000-4000-8000-0000000000a2'
+
+  beforeEach(() => {
+    useActualsStore.setState({ dailyManagedMonths: {} })
+  })
+
+  it('local モード（通信口が無い）では読みに行かず、常に日次管理でない', () => {
+    useActualsStore.getState().loadDailyManagedMonths()
+    expect(useActualsStore.getState().dailyManagedMonths).toEqual({})
+    expect(useActualsStore.getState().isDailyManaged(MEMBER, '2026-11')).toBe(
+      false,
+    )
+  })
+
+  it('所有の変化を適用すると増減する（担当者と月の組で判定する）', () => {
+    const store = useActualsStore.getState()
+    store.applyDailyManagedChanges([
+      { memberId: MEMBER, month: '2026-11', managed: true },
+      { memberId: MEMBER, month: '2026-12', managed: true },
+    ])
+    expect(useActualsStore.getState().isDailyManaged(MEMBER, '2026-11')).toBe(
+      true,
+    )
+    // 反証: 同じ月でも他の担当者・同じ担当者の他の月は別
+    expect(useActualsStore.getState().isDailyManaged(OTHER, '2026-11')).toBe(
+      false,
+    )
+    expect(useActualsStore.getState().isDailyManaged(MEMBER, '2026-10')).toBe(
+      false,
+    )
+
+    useActualsStore
+      .getState()
+      .applyDailyManagedChanges([
+        { memberId: MEMBER, month: '2026-11', managed: false },
+      ])
+    expect(useActualsStore.getState().isDailyManaged(MEMBER, '2026-11')).toBe(
+      false,
+    )
+    expect(useActualsStore.getState().isDailyManaged(MEMBER, '2026-12')).toBe(
+      true,
+    )
+  })
+
+  it('変化が空なら state を作り直さない（購読側を再描画させない）', () => {
+    const before = useActualsStore.getState().dailyManagedMonths
+    useActualsStore.getState().applyDailyManagedChanges([])
+    expect(useActualsStore.getState().dailyManagedMonths).toBe(before)
+  })
+})

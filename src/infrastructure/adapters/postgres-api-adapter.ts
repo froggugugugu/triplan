@@ -3,6 +3,10 @@ import {
   type AuthenticatedFetchOptions,
   createAuthenticatedFetcher,
 } from './authenticated-fetch'
+import {
+  createDailyRecordsApi,
+  type DailyRecordsApi,
+} from './daily-records-api'
 import type { AppSettingsData, DataAdapter } from './data-adapter'
 import type {
   EntityCreateInput,
@@ -30,10 +34,13 @@ export class PostgresApiAdapter implements DataAdapter {
     supportsServerSideCascade: true,
   }
 
+  readonly dailyRecords: DailyRecordsApi
+
   private readonly fetcher: ReturnType<typeof createAuthenticatedFetcher>
 
   constructor(options: PostgresApiAdapterOptions) {
     this.fetcher = createAuthenticatedFetcher(options)
+    this.dailyRecords = createDailyRecordsApi(this.fetcher)
   }
 
   async list<E extends EntityName>(entity: E): Promise<EntityMap[E][]> {
