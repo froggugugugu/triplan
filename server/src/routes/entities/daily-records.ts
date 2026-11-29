@@ -31,6 +31,7 @@ import {
   type ReconcileDiff,
   reconcileMemberMonths,
 } from '../../daily-records/reconcile.js'
+import { ensureReconciledUpTo } from '../../daily-records/scheduler.js'
 import { db, type Tx } from '../../db/client.js'
 import {
   type DailyRecordRow,
@@ -257,6 +258,8 @@ export default async function dailyRecordsRoutes(fastify: FastifyInstance) {
         })
       }
 
+      // 日付が変わっていれば、予定から実績へ変わった分を月次実績へ反映してから返す
+      await ensureReconciledUpTo()
       const viewer = await resolveViewer(req.user)
       const rows = await db
         .select()
@@ -284,6 +287,7 @@ export default async function dailyRecordsRoutes(fastify: FastifyInstance) {
       if (!parsed.success) {
         return reply.code(400).send({ error: parsed.error.issues })
       }
+      await ensureReconciledUpTo()
       const rows = await db
         .select({
           memberId: dailyRecordManagedMonths.memberId,

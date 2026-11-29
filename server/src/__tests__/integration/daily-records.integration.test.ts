@@ -1674,4 +1674,479 @@ describe('daily records integration (Testcontainers postgres:16-alpine)', () => 
       ).toBe(404)
     })
   })
+
+  // ───────────────────────── 既存の書込み経路と日付の変わり目（DR-F05） ─────────────────────────
+
+  function json(person: Person) {
+    const headers = { authorization: `Bearer ${person.token}` }
+    return {
+      get: (url: string) => app.inject({ method: 'GET', url, headers }),
+      post: (url: string, payload: Record<string, unknown>) =>
+        app.inject({ method: 'POST', url, headers, payload }),
+      patch: (url: string, payload: Record<string, unknown>) =>
+        app.inject({ method: 'PATCH', url, headers, payload }),
+      delete: (url: string) =>
+        app.inject({
+          method: 'DELETE',
+          url,
+          headers: { ...headers, 'content-type': 'application/json' },
+        }),
+    }
+  }
+
+  /** 案件枠を1つ作る（8時間・既定は9:00〜17:00）。作成者が本人なら再集計まで走る */
+  function postRecord(
+    person: Person,
+    projectId: string,
+    workDate: string,
+    startMinute = 540,
+    endMinute = 1020,
+  ) {
+    return api(person).post({
+      memberId: person.memberId,
+      projectId,
+      workDate,
+      startMinute,
+      endMinute,
+    })
+  }
+
+  describe('T16: アサインの書込みと日次管理の月', () => {
+    it('日次管理の月の実績は手で変えられない（400）。値が同じなら通り、他の月は従来どおり変えられる', async () => {
+      const editor = await makePerson('editor')
+      const me = await makePerson('viewer')
+      const memberId = me.memberId as string
+      const { projectId, taskIds } = await makeProject(1)
+      const row = await makeAssignment(
+        projectId,
+        taskIds[0] as string,
+        memberId,
+        {
+          '2026-04': 0.5,
+          '2026-05': 0.5,
+        },
+      )
+      expect((await postRecord(me, projectId, '2026-05-11')).statusCode).toBe(
+        201,
+      )
+
+      // 日次管理の月（5月）の値を変える
+      const changed = await json(editor).patch(`/api/assignments/${row}`, {
+        actualMonthlyValues: { '2026-05': 0.4 },
+      })
+      expect(changed.statusCode).toBe(400)
+      expect(changed.json().error).toBe(
+        '2026-05の実績は日次の作業記録から集計されるため、直接は変更できません',
+      )
+      // 日次管理の月のキーを消すのも変更
+      expect(
+        (
+          await json(editor).patch(`/api/assignments/${row}`, {
+            actualMonthlyValues: {},
+          })
+        ).statusCode,
+      ).toBe(400)
+      // 値が同じまま、日次管理でない月（4月）を足すのは通る（クライアントはマップを丸ごと送る）
+      const same = await json(editor).patch(`/api/assignments/${row}`, {
+        actualMonthlyValues: { '2026-05': 0.05, '2026-04': 0.45 },
+      })
+      expect(same.statusCode).toBe(200)
+      expect((await actualsOf(memberId))[0]?.actual_monthly_values).toEqual({
+        '2026-04': 0.45,
+        '2026-05': 0.05,
+      })
+    })
+
+    it('反証: 日次管理でない担当者の実績は、従来どおり手で変えられる', async () => {
+      const editor = await makePerson('editor')
+      const memberId = await makeMember()
+      const { projectId, taskIds } = await makeProject(1)
+      const row = await makeAssignment(
+        projectId,
+        taskIds[0] as string,
+        memberId,
+        {
+          '2026-05': 0.5,
+        },
+      )
+      const res = await json(editor).patch(`/api/assignments/${row}`, {
+        actualMonthlyValues: { '2026-05': 0.4 },
+      })
+      expect(res.statusCode).toBe(200)
+    })
+
+    it('日次管理の月へ、実績つきの行を新しく作れない。計画だけの行は作れる', async () => {
+      const editor = await makePerson('editor')
+      const me = await makePerson('viewer')
+      const memberId = me.memberId as string
+      const worked = await makeProject(1)
+      const other = await makeProject(1)
+      await makeAssignment(
+        worked.projectId,
+        worked.taskIds[0] as string,
+        memberId,
+        {
+          '2026-05': 0.3,
+        },
+      )
+      await postRecord(me, worked.projectId, '2026-05-11')
+
+      const withActual = await json(editor).post('/api/assignments', {
+        projectId: other.projectId,
+        taskId: other.taskIds[0],
+        memberId,
+        monthlyValues: {},
+        actualMonthlyValues: { '2026-05': 0.2 },
+      })
+      expect(withActual.statusCode).toBe(400)
+
+      const planOnly = await json(editor).post('/api/assignments', {
+        projectId: other.projectId,
+        taskId: other.taskIds[0],
+        memberId,
+        monthlyValues: { '2026-05': 0.2 },
+      })
+      expect(planOnly.statusCode).toBe(201)
+      // 計画はあるが時間の無い案件の行には、再集計で 0 が入る
+      const rows = await actualsOf(memberId)
+      expect(
+        rows.find((r) => r.id === planOnly.json().id)?.actual_monthly_values,
+      ).toEqual({ '2026-05': 0 })
+    })
+
+    it('計画値を変えると、日次管理の月の按分が変わる', async () => {
+      const editor = await makePerson('editor')
+      const me = await makePerson('viewer')
+      const memberId = me.memberId as string
+      const { projectId, taskIds } = await makeProject(2)
+      const rowA = await makeAssignment(
+        projectId,
+        taskIds[0] as string,
+        memberId,
+        {
+          '2026-05': 0.5,
+        },
+      )
+      const rowB = await makeAssignment(
+        projectId,
+        taskIds[1] as string,
+        memberId,
+        {
+          '2026-05': 0.5,
+        },
+      )
+      // 8時間×2日 = 0.10人月 → 0.05 / 0.05
+      await postRecord(me, projectId, '2026-05-11')
+      await postRecord(me, projectId, '2026-05-12')
+
+      const res = await json(editor).patch(`/api/assignments/${rowA}`, {
+        monthlyValues: { '2026-05': 0.3 },
+      })
+      expect(res.statusCode).toBe(200)
+
+      // 0.10 を 0.3 : 0.5 で按分 → 3.75 と 6.25 → 0.04 / 0.06
+      const rows = new Map((await actualsOf(memberId)).map((r) => [r.id, r]))
+      expect(rows.get(rowA)?.actual_monthly_values).toEqual({ '2026-05': 0.04 })
+      expect(rows.get(rowB)?.actual_monthly_values).toEqual({ '2026-05': 0.06 })
+
+      // 計画のある行を消すと、残った行へ寄る
+      expect(
+        (await json(editor).delete(`/api/assignments/${rowA}`)).statusCode,
+      ).toBe(204)
+      expect((await actualsOf(memberId))[0]?.actual_monthly_values).toEqual({
+        '2026-05': 0.1,
+      })
+    })
+
+    it('計画外だった案件に計画値を入れると、実績が計画のある行へ移り、計画外の行は消える', async () => {
+      const editor = await makePerson('editor')
+      const me = await makePerson('viewer')
+      const memberId = me.memberId as string
+      const { projectId, taskIds } = await makeProject(1)
+      const created = await postRecord(me, projectId, '2026-05-11')
+      const unplannedRowId = created.json().assignments[0].id as string
+
+      const planned = await json(editor).post('/api/assignments', {
+        projectId,
+        taskId: taskIds[0],
+        memberId,
+        monthlyValues: { '2026-05': 0.2 },
+      })
+      expect(planned.statusCode).toBe(201)
+
+      const rows = await actualsOf(memberId)
+      expect(rows.map((r) => r.id)).not.toContain(unplannedRowId)
+      expect(rows).toHaveLength(1)
+      expect(rows[0]).toMatchObject({
+        id: planned.json().id,
+        actual_monthly_values: { '2026-05': 0.05 },
+      })
+      // 再集計の監査証跡に、計画を変えた人が残る
+      const logs = await pool.query(
+        `SELECT actor_id, action FROM audit_logs WHERE entity = 'assignments' AND entity_id = $1 AND action = 'delete'`,
+        [unplannedRowId],
+      )
+      expect(logs.rows).toEqual([{ actor_id: editor.userId, action: 'delete' }])
+    })
+  })
+
+  describe('T17: 月次締め・締め解除・換算の設定変更', () => {
+    const closeEvent = (month: string, action: 'close' | 'reopen') => ({
+      month,
+      action,
+      reason: action === 'reopen' ? 'テストのため解除' : null,
+      occurredAt: new Date().toISOString(),
+      actorName: null,
+    })
+
+    it('締める直前に未反映の枠を実績へ入れてから凍結し、解除すると再び反映する', async () => {
+      const manager = await makePerson('manager')
+      const memberId = await makeMember()
+      const { projectId, taskIds } = await makeProject(1)
+      const row = await makeAssignment(
+        projectId,
+        taskIds[0] as string,
+        memberId,
+        {
+          '2026-02': 1,
+        },
+      )
+      // 直接入れた（まだ月次実績へ反映していない）枠
+      await insertProjectRecord(memberId, projectId, '2026-02-10', 540, 1020)
+      expect((await actualsOf(memberId))[0]?.actual_monthly_values).toEqual({})
+
+      const closed = await json(manager).post(
+        '/api/monthlyCloseEvents',
+        closeEvent('2026-02', 'close'),
+      )
+      expect(closed.statusCode).toBe(201)
+      expect((await actualsOf(memberId))[0]?.actual_monthly_values).toEqual({
+        '2026-02': 0.05,
+      })
+      expect(await isOwned(memberId, '2026-02')).toBe(true)
+
+      // 締めている間に枠が増えても、月次実績は変わらない
+      await insertProjectRecord(memberId, projectId, '2026-02-12', 540, 1020)
+      await reconcile(memberId, '2026-02')
+      expect((await actualsOf(memberId))[0]?.actual_monthly_values).toEqual({
+        '2026-02': 0.05,
+      })
+
+      const reopened = await json(manager).post(
+        '/api/monthlyCloseEvents',
+        closeEvent('2026-02', 'reopen'),
+      )
+      expect(reopened.statusCode).toBe(201)
+      const [stored] = (await actualsOf(memberId)).filter((r) => r.id === row)
+      expect(stored?.actual_monthly_values).toEqual({ '2026-02': 0.1 })
+    })
+
+    it('換算の設定を変えると締め前の月だけ換算し直し、締め済み月の値は変わらない', async () => {
+      const manager = await makePerson('manager')
+      const memberId = await makeMember()
+      const { projectId, taskIds } = await makeProject(1)
+      await makeAssignment(projectId, taskIds[0] as string, memberId, {
+        '2026-01': 1,
+        '2026-05': 1,
+      })
+      await insertProjectRecord(memberId, projectId, '2026-01-13', 540, 1020)
+      await insertProjectRecord(memberId, projectId, '2026-05-13', 540, 1020)
+      await reconcile(memberId, '2026-05')
+      expect(
+        (
+          await json(manager).post(
+            '/api/monthlyCloseEvents',
+            closeEvent('2026-01', 'close'),
+          )
+        ).statusCode,
+      ).toBe(201)
+      expect((await actualsOf(memberId))[0]?.actual_monthly_values).toEqual({
+        '2026-01': 0.05,
+        '2026-05': 0.05,
+      })
+
+      try {
+        // 月の稼働日数を20→10日にすると、同じ時間が倍の人月になる
+        const patched = await json(manager).patch('/api/appSettings', {
+          workdaysPerMonth: 10,
+        })
+        expect(patched.statusCode).toBe(200)
+        expect((await actualsOf(memberId))[0]?.actual_monthly_values).toEqual({
+          '2026-01': 0.05,
+          '2026-05': 0.1,
+        })
+        // 換算に関係しない設定の変更では再集計しない（監査証跡が増えない）
+        const before = await pool.query(
+          `SELECT count(*)::int AS n FROM audit_logs WHERE entity = 'assignments'`,
+        )
+        await json(manager).patch('/api/appSettings', {
+          orgLevel1Label: '本部',
+        })
+        const after = await pool.query(
+          `SELECT count(*)::int AS n FROM audit_logs WHERE entity = 'assignments'`,
+        )
+        expect(after.rows[0].n).toBe(before.rows[0].n)
+      } finally {
+        await json(manager).patch('/api/appSettings', { workdaysPerMonth: 20 })
+        await pool.query(`DELETE FROM app_settings WHERE id = 1`)
+      }
+      expect((await actualsOf(memberId))[0]?.actual_monthly_values).toEqual({
+        '2026-01': 0.05,
+        '2026-05': 0.05,
+      })
+    })
+  })
+
+  describe('T15: 日付の変わり目（基準日を進めると前日の分が実績になる）', () => {
+    const setToday = async (isoUtc: string) => {
+      const { clock } = await import('../../daily-records/clock.js')
+      const { resetReconcileCache } = await import(
+        '../../daily-records/scheduler.js'
+      )
+      clock.now = () => new Date(isoUtc)
+      resetReconcileCache()
+    }
+    const reconciledAsOf = async () =>
+      (
+        await pool.query(
+          `SELECT reconciled_as_of::text AS d FROM daily_record_reconcile_state WHERE id = 1`,
+        )
+      ).rows[0]?.d as string | undefined
+
+    afterAll(async () => {
+      await setToday('2026-06-15T03:00:00.000Z')
+    })
+
+    it('今日の枠は予定のまま。日付が変わると、読込のときに実績へ反映される', async () => {
+      const me = await makePerson('viewer')
+      const memberId = me.memberId as string
+      const { projectId, taskIds } = await makeProject(1)
+      const row = await makeAssignment(
+        projectId,
+        taskIds[0] as string,
+        memberId,
+        {
+          '2026-06': 1,
+        },
+      )
+      // 今日（6/15）の枠 → 予定なので月次実績は変わらない
+      const created = await postRecord(me, projectId, '2026-06-15')
+      expect(created.json().assignments).toEqual([])
+      expect(await isOwned(memberId, '2026-06')).toBe(false)
+
+      // 6/16 になった。アサインの一覧を読むと、前日の分が実績として入っている
+      await setToday('2026-06-16T03:00:00.000Z')
+      const list = await json(me).get('/api/assignments')
+      expect(list.statusCode).toBe(200)
+      const mine = list.json().find((a: { id: string }) => a.id === row)
+      expect(mine.actualMonthlyValues).toEqual({ '2026-06': 0.05 })
+      expect(await isOwned(memberId, '2026-06')).toBe(true)
+      expect(await reconciledAsOf()).toBe('2026-06-16')
+    })
+
+    it('止まっていた数日分を、次の読込でまとめて追いつく', async () => {
+      const me = await makePerson('viewer')
+      const memberId = me.memberId as string
+      const { projectId, taskIds } = await makeProject(1)
+      await makeAssignment(projectId, taskIds[0] as string, memberId, {
+        '2026-06': 1,
+      })
+      // 6/16・17・18 の予定（今日は6/16）
+      for (const day of ['16', '17', '18']) {
+        expect(
+          (await postRecord(me, projectId, `2026-06-${day}`)).statusCode,
+        ).toBe(201)
+      }
+      expect((await actualsOf(memberId))[0]?.actual_monthly_values).toEqual({})
+
+      // 3日間だれも読まず、6/19 に作業記録の一覧を開いた
+      await setToday('2026-06-19T03:00:00.000Z')
+      const list = await api(me).get(
+        `/api/dailyRecords?memberId=${memberId}&from=2026-06-15&to=2026-06-21`,
+      )
+      expect(list.json().asOf).toBe('2026-06-19')
+      expect((await actualsOf(memberId))[0]?.actual_monthly_values).toEqual({
+        '2026-06': 0.15,
+      })
+    })
+
+    it('反証: 追いつきを同時に2つ走らせても二重に書かず、2つ目は何もしない', async () => {
+      const me = await makePerson('viewer')
+      const memberId = me.memberId as string
+      const { projectId, taskIds } = await makeProject(1)
+      const row = await makeAssignment(
+        projectId,
+        taskIds[0] as string,
+        memberId,
+        {
+          '2026-06': 1,
+        },
+      )
+      await postRecord(me, projectId, '2026-06-19')
+      await setToday('2026-06-20T03:00:00.000Z')
+      const { catchUpReconcile } = await import(
+        '../../daily-records/scheduler.js'
+      )
+
+      const counts = await Promise.all([
+        catchUpReconcile('2026-06-20'),
+        catchUpReconcile('2026-06-20'),
+      ])
+
+      expect(counts.filter((n) => n === 0)).toHaveLength(1)
+      expect((await actualsOf(memberId))[0]?.actual_monthly_values).toEqual({
+        '2026-06': 0.05,
+      })
+      const logs = await pool.query(
+        `SELECT id FROM audit_logs WHERE entity = 'assignments' AND entity_id = $1`,
+        [row],
+      )
+      expect(logs.rows).toHaveLength(1)
+      // 反映済みの日付より前の基準日を渡しても巻き戻さない
+      expect(await catchUpReconcile('2026-06-10')).toBe(0)
+      expect(await reconciledAsOf()).toBe('2026-06-20')
+    })
+
+    it('日付が変わるときに、所有している月をすべて再集計する（取りこぼした計画変更を翌日までに直す）', async () => {
+      const me = await makePerson('viewer')
+      const memberId = me.memberId as string
+      const { projectId, taskIds } = await makeProject(2)
+      const rowA = await makeAssignment(
+        projectId,
+        taskIds[0] as string,
+        memberId,
+        {
+          '2026-05': 0.5,
+        },
+      )
+      await postRecord(me, projectId, '2026-05-11')
+      // 再集計を通さずに計画の行が増えた（計画変更後の再集計が失敗した状況の再現）
+      const rowB = await makeAssignment(
+        projectId,
+        taskIds[1] as string,
+        memberId,
+        {
+          '2026-05': 0.5,
+        },
+      )
+      const before = new Map((await actualsOf(memberId)).map((r) => [r.id, r]))
+      expect(before.get(rowA)?.actual_monthly_values).toEqual({
+        '2026-05': 0.05,
+      })
+      expect(before.get(rowB)?.actual_monthly_values).toEqual({})
+
+      await setToday('2026-06-21T03:00:00.000Z')
+      const { ensureReconciledUpTo } = await import(
+        '../../daily-records/scheduler.js'
+      )
+      await ensureReconciledUpTo()
+
+      // 0.05 を 0.5 : 0.5 で按分 → 2.5 と 2.5 → 端数は id の小さい行へ
+      const after = new Map((await actualsOf(memberId)).map((r) => [r.id, r]))
+      const values = [rowA, rowB]
+        .sort()
+        .map((id) => after.get(id)?.actual_monthly_values['2026-05'])
+      expect(values).toEqual([0.03, 0.02])
+    })
+  })
 })

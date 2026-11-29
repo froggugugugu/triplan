@@ -58,8 +58,14 @@ export interface CrudRouteOptions {
     data: Record<string, unknown>,
     user?: AuthenticatedUser,
   ) => Promise<Record<string, unknown>> | Record<string, unknown>
-  /** INSERT成功後に呼ばれる（カスケード再計算等の副作用用） */
-  afterCreate?: (row: Record<string, unknown>) => Promise<void>
+  /**
+   * INSERT成功後に呼ばれる（カスケード再計算等の副作用用）。第2引数で操作者を受け取れる
+   * （省略可。後続の再集計を監査証跡へ操作者つきで残すために使う）
+   */
+  afterCreate?: (
+    row: Record<string, unknown>,
+    user?: AuthenticatedUser,
+  ) => Promise<void>
   /** update検証後・UPDATE前に呼ばれる */
   beforeUpdate?: (
     id: string,
@@ -75,6 +81,7 @@ export interface CrudRouteOptions {
     context?: {
       previous?: Record<string, unknown>
       patch: Record<string, unknown>
+      user?: AuthenticatedUser
     },
   ) => Promise<void>
   /**
@@ -83,7 +90,15 @@ export interface CrudRouteOptions {
    */
   beforeDelete?: (row: Record<string, unknown>) => Promise<void> | void
   /** DELETE成功後に呼ばれる（budgetId等の親IDが必要な場合のため、削除前の行を渡す） */
-  afterDelete?: (deletedRow: Record<string, unknown>) => Promise<void>
+  afterDelete?: (
+    deletedRow: Record<string, unknown>,
+    user?: AuthenticatedUser,
+  ) => Promise<void>
+  /**
+   * GET（一覧）の読込前に呼ばれる。読む前に派生値を最新へ追いつかせるために使う
+   * （アサインの実績を、日次の作業記録の日付の変わり目まで反映させる）
+   */
+  beforeList?: () => Promise<void>
   /**
    * レスポンス送信直前に返却行へ適用する変換（GET一覧・POST・PATCH・batch全経路で適用）。
    * `.optional()`のみ（`.nullable()`を伴わない）なクライアントZodフィールドに対応する
@@ -264,6 +279,7 @@ export function registerCrudRoutes(
         : [fastify.authenticate],
     },
     async (req, reply) => {
+      if (options.beforeList) await options.beforeList()
       const rows = await db.select().from(table)
       let normalized = rows.map(normalize)
       if (options.filterRows) {
@@ -342,7 +358,7 @@ export function registerCrudRoutes(
       if (!created) {
         return reply.code(500).send({ error: '作成に失敗しました' })
       }
-      if (options.afterCreate) await options.afterCreate(created)
+      if (options.afterCreate) await options.afterCreate(created, req.user)
       return reply.code(201).send(normalize(created))
     },
   )
@@ -459,7 +475,7 @@ export function registerCrudRoutes(
         return reply.code(404).send({ error: '対象が見つかりません' })
       }
       if (options.afterUpdate) {
-        await options.afterUpdate(updated, { previous, patch })
+        await options.afterUpdate(updated, { previous, patch, user: req.user })
       }
       return reply.send(normalize(updated))
     },
@@ -524,7 +540,7 @@ export function registerCrudRoutes(
       if (!deleted) {
         return reply.code(404).send({ error: '対象が見つかりません' })
       }
-      if (options.afterDelete) await options.afterDelete(deleted)
+      if (options.afterDelete) await options.afterDelete(deleted, req.user)
       return reply.code(204).send()
     },
   )
@@ -626,6 +642,7 @@ export function registerCrudRoutes(
           if (options.afterUpdate) {
             await options.afterUpdate(row, {
               patch: resolvedPatches[i]?.patch ?? {},
+              user: req.user,
             })
           }
         }

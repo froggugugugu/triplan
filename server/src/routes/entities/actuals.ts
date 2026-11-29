@@ -6,6 +6,8 @@ import {
   CreateMonthlyCloseEventSchema,
 } from '@/shared/types'
 import { requirePermission } from '../../auth/rbac.js'
+import { reconcileMonthForAllMembers } from '../../daily-records/reconcile-triggers.js'
+import { ensureReconciledUpTo } from '../../daily-records/scheduler.js'
 import { db } from '../../db/client.js'
 import {
   actualsImportLogs,
@@ -50,6 +52,12 @@ export default async function actualsRoutes(fastify: FastifyInstance) {
     readOnly: true,
     writeGuard: requirePermission('governance:approve'),
     beforeCreate: async (data, user) => {
+      // 締める直前の状態を確定させる。締めイベントができた後は再集計が動かない（凍結）ため、
+      // 日次の作業記録の未反映の分を先に月次実績へ入れておく
+      if (data.action === 'close' && typeof data.month === 'string') {
+        await ensureReconciledUpTo()
+        await reconcileMonthForAllMembers(data.month, user)
+      }
       let actorName: string | null = user?.email ?? null
       if (user) {
         const [row] = await db
@@ -63,7 +71,18 @@ export default async function actualsRoutes(fastify: FastifyInstance) {
     },
     // 即時イベント通知（Phase 3）。fire-and-forget＝締めPOSTのレスポンスを
     // 通知の遅延・失敗でブロックしない
-    afterCreate: async (row) => {
+    afterCreate: async (row, user) => {
+      // 締めを解除したら、凍結中に変わった枠・計画・設定を月次実績へ反映する
+      if (row.action === 'reopen' && typeof row.month === 'string') {
+        try {
+          await reconcileMonthForAllMembers(row.month, user)
+        } catch (error) {
+          fastify.log.error(
+            error,
+            '[daily-records] 締め解除後の再集計に失敗しました（夜間の収束で追いつきます）',
+          )
+        }
+      }
       fireMonthlyCloseNotification(row)
     },
   })

@@ -1,4 +1,5 @@
 import { buildApp } from './app.js'
+import { startDailyRecordScheduler } from './daily-records/scheduler.js'
 import { env } from './env.js'
 import { sendDailyDigest } from './notifications/digest.js'
 
@@ -9,6 +10,8 @@ fastify
   .then(() => {
     fastify.log.info(`server listening on :${env.PORT} (mode: ${env.NODE_ENV})`)
     startDigestScheduler()
+    // 日次の作業記録: 停止中に過ぎた日付の分を追いつかせ、以後は日付の変わり目に月次実績へ反映する
+    startDailyRecordScheduler(fastify.log)
   })
   .catch((error) => {
     fastify.log.error(error)

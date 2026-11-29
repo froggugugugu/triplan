@@ -46,7 +46,7 @@ export async function ensureUnplannedRow(
     .from(projects)
     .where(eq(projects.id, projectId))
     .limit(1)
-  if (!project || project.level !== 0) return null
+  if (project?.level !== 0) return null
 
   const children = await tx
     .select()

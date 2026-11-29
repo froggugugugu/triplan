@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify'
 import { AppSettingsPatchSchema } from '@/shared/types'
 import { hasPermission, type Role, requirePermission } from '../auth/rbac.js'
+import { reconcileAllOwned } from '../daily-records/reconcile-triggers.js'
 import { db } from '../db/client.js'
 import { appSettings } from '../db/schema.js'
 
@@ -92,6 +93,24 @@ export default async function appSettingsRoutes(fastify: FastifyInstance) {
           },
           ...patch,
         })
+      }
+
+      // 人月換算の設定値が変わったら、日次の作業記録から集計した実績を換算し直す
+      // （締め済み月は変えない）。失敗しても設定の保存は取り消さず、夜間の収束に任せる
+      if (
+        (patch.hoursPerDay !== undefined &&
+          patch.hoursPerDay !== existing?.hoursPerDay) ||
+        (patch.workdaysPerMonth !== undefined &&
+          patch.workdaysPerMonth !== existing?.workdaysPerMonth)
+      ) {
+        try {
+          await reconcileAllOwned({ actor: req.user })
+        } catch (error) {
+          fastify.log.error(
+            error,
+            '[daily-records] 設定変更後の再集計に失敗しました（夜間の収束で追いつきます）',
+          )
+        }
       }
 
       // 更新後の状態をGETと同じ形（金額系含む＝settings:manage保持者はfinancials:readも

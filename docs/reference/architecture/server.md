@@ -24,6 +24,8 @@ server/
 │   │   ├── resolve-author-name.ts # 投稿者名のサーバースタンプ（req.user→usersの表示名、無ければemail）と
 │   │   │                         timestamp列向けのISO文字列→Date変換（体制メモ・見積の共通化）
 │   │   ├── crud-factory.ts     # 汎用CRUD ルートファクトリ（registerCrudRoutes()。
+│   │   │                         beforeList（一覧の読込前フック）と、afterCreate/afterUpdate/afterDeleteへの
+│   │   │                         操作者（req.user）の受け渡しを持つ。排他制約違反（23P01）は409へ写す。
 │   │   │                         filterRows(rows, user)で一覧の行レベル閲覧制御（ユーザー不明は空配列＝フェイルクローズ）。
 │   │   │                         で**楽観ロック**（X-Expected-Updated-Atヘッダーを
 │   │   │                         UPDATEのWHEREへ畳み込み、食い違えば412。未送出は従来動作・
@@ -37,7 +39,8 @@ server/
 │   │   │                         検知＝CR承認通知用）を追加）
 │   │   ├── auth.ts             # 認証ルート（/api/auth/login, /api/auth/refresh, /api/auth/logout）
 │   │   ├── users.ts            # ユーザー管理ルート（admin限定）
-│   │   ├── app-settings.ts     # appSettings専用ルート（P0-b。GET=金額系はpartnerへ非返却/PATCH=settings:manage・フィールド単位パッチ）
+│   │   ├── app-settings.ts     # appSettings専用ルート（P0-b。GET=金額系はpartnerへ非返却/PATCH=settings:manage・フィールド単位パッチ。
+│   │   │                         hoursPerDay・workdaysPerMonthが変わったら、日次管理の締め前の月を換算し直す）
 │   │   ├── health.ts           # ヘルスチェック
 │   │   ├── webhooks.ts         # 外部完了同期のWebhook受信（Phase 2）。
 │   │   │                         POST /api/webhooks/tasks/:source。URLシークレット認証・
@@ -91,11 +94,15 @@ server/
 │   │       ├── actuals.ts      # monthlyActualsConfirmations（month unique・再確定PATCH）,
 │   │       │                     actualsImportLogs（追記専用=readOnly、P1-a）,
 │   │       │                     monthlyCloseEvents（追記専用＋governance:approve、actorNameを
-│   │       │                     req.userからサーバー側スタンプ、P1-b）
+│   │       │                     req.userからサーバー側スタンプ、P1-b。**closeの前に日次の作業記録の未反映分を
+│   │       │                     月次実績へ入れ、reopenの後に凍結中の変更を反映する**）
 │   │       ├── assignments.ts  # assignments（1.0人月上限バリデーション。対象は計画monthlyValuesのみ、
 │   │       │                     実績actualMonthlyValuesは検証対象外＝事実の記録。P1-b: 締め済み月の
 │   │       │                     値が変わる書込みをbeforeCreate/beforeUpdateの差分判定で400、
-│   │       │                     締め月に値を持つ行の削除をbeforeDeleteで400）
+│   │       │                     締め月に値を持つ行の削除をbeforeDeleteで400。
+│   │       │                     **日次管理の担当者×月の実績（actualMonthlyValues）が変わる書込みは400**
+│   │       │                     （値が同じキーは通す。計画は制限しない）。計画の作成・更新・削除の後に
+│   │       │                     その担当者の日次管理の月を按分し直し、一覧の前に日付の変わり目まで追いつく）
 │   │       ├── daily-records.ts # 日次の作業記録の専用ルート（CRUDファクトリ不使用）。GET（担当者×期間・最大62日）/
 │   │       │                     POST / PATCH（楽観ロック412）/ DELETE / managed-months / unclassified-summary。
 │   │       │                     **書けるのは本人（users.member_id一致。全ロール）か`daily-records:proxy`保持者**。
@@ -152,7 +159,14 @@ server/
 │   │   │                    upsert/削除・按分値の書込み（jsonbの `||` と `-` で行内アトミック）・空になった計画外行の削除・
 │   │   │                    監査への追記・差分の返却。締め済み月は何もしない。lockMember=**担当者単位**の
 │   │   │                    advisory lock（月をまたぐ枠のロック順と計画外行の二重作成を構造的に無くす）
-│   │   └── __tests__/     # note-visibility.test.ts
+│   │   ├── reconcile-triggers.ts # 書込み以外の再集計の契機。reconcileOwnedMonthsOfMember（計画変更の後）・
+│   │   │                    reconcileMonthForAllMembers（月次締めの直前・解除の直後）・reconcileAllOwned
+│   │   │                    （換算の設定変更・夜間の収束）。担当者×月ごとに別トランザクション
+│   │   ├── scheduler.ts   # 日付の変わり目の反映。catchUpReconcile=`reconciled_as_of`を基準日まで進める
+│   │   │                    （新しく実績になった枠の担当者×月＋所有している月すべて。advisory lockで同時に1つ）・
+│   │   │                    ensureReconciledUpTo=読込前の追いつき（今日の分を確かめた後はDBに触れない・
+│   │   │                    プロセス内single-flight）・startDailyRecordScheduler（60秒ごと。index.tsだけが起動）
+│   │   └── __tests__/     # note-visibility.test.ts, scheduler.test.ts
 │   │
 │   ├── audit/             # 汎用監査証跡
 │   │   ├── diff.ts        # 差分抽出（純関数）: diffChangedFields=更新前rowとpatchから
