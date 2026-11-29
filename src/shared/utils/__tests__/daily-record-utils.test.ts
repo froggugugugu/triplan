@@ -5,13 +5,16 @@ import { MAX_RECORD_SPAN_MINUTES } from '@/shared/types/daily-record'
 import {
   apportionByPlan,
   computeMonthlyActualsFromRecords,
+  findOverlappingRecord,
   getBusinessDate,
   getRecordMonths,
   isActualDate,
   isDailyManagedMonth,
   type MonthlyActualsInput,
+  recordsOverlap,
   splitRecordByDay,
   sumActualMinutesByProject,
+  toAbsoluteRange,
   toManMonthsFromMinutes,
 } from '../daily-record-utils'
 
@@ -702,5 +705,131 @@ describe('computeMonthlyActualsFromRecords', () => {
       0,
     )
     expect(p1Sum).toBe(11)
+  })
+})
+
+describe('重なりの判定（D20: 1人の時間は重ならない）', () => {
+  const ME = 'me'
+  const rec = (
+    id: string,
+    workDate: string,
+    startMinute: number,
+    endMinute: number,
+    memberId = ME,
+  ) => ({ id, memberId, workDate, startMinute, endMinute })
+
+  it('絶対軸へ直すと、日付が1日進むごとに1440分進む', () => {
+    const a = toAbsoluteRange({
+      workDate: '2026-11-10',
+      startMinute: 540,
+      endMinute: 600,
+    })
+    const b = toAbsoluteRange({
+      workDate: '2026-11-11',
+      startMinute: 540,
+      endMinute: 600,
+    })
+    expect(b.start - a.start).toBe(1440)
+    expect(a.end - a.start).toBe(60)
+  })
+
+  it('時間が重なる枠を検出する', () => {
+    expect(
+      recordsOverlap(
+        rec('a', '2026-11-10', 540, 600),
+        rec('b', '2026-11-10', 570, 630),
+      ),
+    ).toBe(true)
+  })
+
+  it('反証: 境界が接するだけ（終了＝次の開始）は重ならない', () => {
+    expect(
+      recordsOverlap(
+        rec('a', '2026-11-10', 540, 600),
+        rec('b', '2026-11-10', 600, 660),
+      ),
+    ).toBe(false)
+  })
+
+  it('日をまたぐ枠は、翌日の早朝の枠と重なる（workDate が違っても検出する）', () => {
+    // 11/10 22:00〜翌2:00 と 11/11 1:00〜3:00
+    expect(
+      recordsOverlap(
+        rec('a', '2026-11-10', 1320, 1560),
+        rec('b', '2026-11-11', 60, 180),
+      ),
+    ).toBe(true)
+    // 11/11 2:00〜 なら接するだけ
+    expect(
+      recordsOverlap(
+        rec('a', '2026-11-10', 1320, 1560),
+        rec('b', '2026-11-11', 120, 180),
+      ),
+    ).toBe(false)
+  })
+
+  it('月末をまたいでも検出する（3/31 23:00〜翌1:00 と 4/1 0:30〜）', () => {
+    expect(
+      recordsOverlap(
+        rec('a', '2026-03-31', 1380, 1500),
+        rec('b', '2026-04-01', 30, 90),
+      ),
+    ).toBe(true)
+  })
+
+  it('findOverlappingRecord は同じ担当者の重なる枠を返す', () => {
+    const records = [
+      rec('x', '2026-11-10', 480, 540),
+      rec('y', '2026-11-10', 600, 720),
+    ]
+    expect(
+      findOverlappingRecord(
+        {
+          memberId: ME,
+          workDate: '2026-11-10',
+          startMinute: 660,
+          endMinute: 780,
+        },
+        records,
+      )?.id,
+    ).toBe('y')
+  })
+
+  it('反証: 他人の枠とは重なってよい（担当者ごとの制約）', () => {
+    expect(
+      findOverlappingRecord(
+        {
+          memberId: ME,
+          workDate: '2026-11-10',
+          startMinute: 540,
+          endMinute: 600,
+        },
+        [rec('o', '2026-11-10', 540, 600, 'someone-else')],
+      ),
+    ).toBeNull()
+  })
+
+  it('反証: 自分自身（同じ id）は重なりに数えない（時刻だけ直す更新を拒否しない）', () => {
+    const self = rec('s', '2026-11-10', 540, 600)
+    expect(
+      findOverlappingRecord({ ...self, endMinute: 660 }, [self]),
+    ).toBeNull()
+  })
+
+  it('複数重なるときは開始の早い枠を返し、入力順に依らない', () => {
+    const records = [
+      rec('late', '2026-11-10', 600, 660),
+      rec('early', '2026-11-10', 480, 560),
+    ]
+    const candidate = {
+      memberId: ME,
+      workDate: '2026-11-10',
+      startMinute: 540,
+      endMinute: 630,
+    }
+    expect(findOverlappingRecord(candidate, records)?.id).toBe('early')
+    expect(findOverlappingRecord(candidate, [...records].reverse())?.id).toBe(
+      'early',
+    )
   })
 })

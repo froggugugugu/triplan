@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
-  assignOverlapColumns,
+  canPlaceRange,
+  clampResize,
+  dragRangeFromAnchor,
+  findFreeGap,
+  fitRangeToGap,
   layoutDayColumn,
   minuteToPx,
   PX_PER_MINUTE,
@@ -94,63 +98,183 @@ describe('sliceRecordForDay', () => {
   })
 })
 
-describe('assignOverlapColumns', () => {
-  it('重ならない枠はすべて1列', () => {
-    const got = assignOverlapColumns([
-      { id: 'a', startMinute: 0, endMinute: 60 },
-      { id: 'b', startMinute: 60, endMinute: 120 },
-    ])
-    expect(got.get('a')).toEqual({ column: 0, columnCount: 1 })
-    expect(got.get('b')).toEqual({ column: 0, columnCount: 1 })
+const DAY: { start: number; end: number } = { start: 0, end: 1440 }
+// 9:00〜10:00 と 13:00〜15:00 が埋まっている日
+const BUSY = [
+  { start: 540, end: 600 },
+  { start: 780, end: 900 },
+]
+
+describe('findFreeGap', () => {
+  it('前の枠の終わりから次の枠の始まりまでを返す', () => {
+    expect(findFreeGap(660, BUSY, DAY)).toEqual({ start: 600, end: 780 })
   })
 
-  it('3枠が同時に重なると3列', () => {
-    const got = assignOverlapColumns([
-      { id: 'c', startMinute: 30, endMinute: 90 },
-      { id: 'a', startMinute: 0, endMinute: 120 },
-      { id: 'b', startMinute: 15, endMinute: 60 },
-    ])
-    expect(got.get('a')).toEqual({ column: 0, columnCount: 3 })
-    expect(got.get('b')).toEqual({ column: 1, columnCount: 3 })
-    expect(got.get('c')).toEqual({ column: 2, columnCount: 3 })
+  it('枠が無ければ操作範囲の全体', () => {
+    expect(findFreeGap(300, [], DAY)).toEqual(DAY)
   })
 
-  it('空いた列に詰め、列数は同時に重なる最大数', () => {
-    // a[0,60) b[30,90) c[60,120): a と c は重ならないので c は列0へ。最大同時は2
-    const got = assignOverlapColumns([
-      { id: 'a', startMinute: 0, endMinute: 60 },
-      { id: 'b', startMinute: 30, endMinute: 90 },
-      { id: 'c', startMinute: 60, endMinute: 120 },
-    ])
-    expect(got.get('a')).toEqual({ column: 0, columnCount: 2 })
-    expect(got.get('b')).toEqual({ column: 1, columnCount: 2 })
-    expect(got.get('c')).toEqual({ column: 0, columnCount: 2 })
+  it('枠の終わりちょうどは空き、始まりちょうどは埋まり（半開区間）', () => {
+    expect(findFreeGap(600, BUSY, DAY)).toEqual({ start: 600, end: 780 })
+    expect(findFreeGap(540, BUSY, DAY)).toBeNull()
   })
 
-  it('重なりの塊ごとに列数が独立する', () => {
-    const got = assignOverlapColumns([
-      { id: 'a', startMinute: 0, endMinute: 60 },
-      { id: 'b', startMinute: 0, endMinute: 60 },
-      { id: 'c', startMinute: 600, endMinute: 660 },
-    ])
-    expect(got.get('c')).toEqual({ column: 0, columnCount: 1 })
-    expect(got.get('a')?.columnCount).toBe(2)
+  it('反証: 既存の枠の中・操作範囲の外は null', () => {
+    expect(findFreeGap(570, BUSY, DAY)).toBeNull()
+    expect(findFreeGap(1440, BUSY, DAY)).toBeNull()
+    expect(findFreeGap(-15, BUSY, DAY)).toBeNull()
   })
 
   it('入力順に依らない', () => {
-    const items = [
-      { id: 'a', startMinute: 0, endMinute: 60 },
-      { id: 'b', startMinute: 0, endMinute: 60 },
-      { id: 'c', startMinute: 30, endMinute: 45 },
-    ]
-    expect(assignOverlapColumns([...items].reverse())).toEqual(
-      assignOverlapColumns(items),
+    expect(findFreeGap(660, [...BUSY].reverse(), DAY)).toEqual(
+      findFreeGap(660, BUSY, DAY),
     )
   })
 })
 
+describe('fitRangeToGap（ドロップ・クリックで作る枠）', () => {
+  it('空いていればそのまま置ける', () => {
+    expect(fitRangeToGap({ start: 600, end: 660 }, BUSY, DAY)).toEqual({
+      start: 600,
+      end: 660,
+    })
+  })
+
+  it('次の枠にかかるぶんは手前で止める（12:30に1時間→13:00まで）', () => {
+    expect(fitRangeToGap({ start: 750, end: 810 }, BUSY, DAY)).toEqual({
+      start: 750,
+      end: 780,
+    })
+  })
+
+  it('反証: 既存の枠の上には置けない', () => {
+    expect(fitRangeToGap({ start: 555, end: 615 }, BUSY, DAY)).toBeNull()
+  })
+
+  it('反証: 15分に満たない隙間には置けない', () => {
+    const tight = [
+      { start: 540, end: 600 },
+      { start: 610, end: 700 },
+    ]
+    expect(fitRangeToGap({ start: 600, end: 660 }, tight, DAY)).toBeNull()
+  })
+
+  it('日の終わりで止める', () => {
+    expect(fitRangeToGap({ start: 1410, end: 1470 }, [], DAY)).toEqual({
+      start: 1410,
+      end: 1440,
+    })
+  })
+})
+
+describe('dragRangeFromAnchor（空き時間のドラッグで作る枠）', () => {
+  it('下へ引くと押し始めから現在位置まで', () => {
+    expect(dragRangeFromAnchor(600, 690, BUSY, DAY)).toEqual({
+      start: 600,
+      end: 690,
+    })
+  })
+
+  it('上へ引いても作れる（始点と終点を入れ替える）', () => {
+    expect(dragRangeFromAnchor(720, 630, BUSY, DAY)).toEqual({
+      start: 630,
+      end: 720,
+    })
+  })
+
+  it('隣の枠を越えて引いても境界で止まる', () => {
+    expect(dragRangeFromAnchor(660, 1000, BUSY, DAY)).toEqual({
+      start: 660,
+      end: 780,
+    })
+    expect(dragRangeFromAnchor(660, 0, BUSY, DAY)).toEqual({
+      start: 600,
+      end: 660,
+    })
+  })
+
+  it('動かさなければ最小の長さを下へ確保し、入らなければ上へ寄せる', () => {
+    expect(dragRangeFromAnchor(600, 600, BUSY, DAY)).toEqual({
+      start: 600,
+      end: 615,
+    })
+    // スナップされていない位置（12:55）で押されても、隙間からはみ出さず上へ寄せる
+    expect(dragRangeFromAnchor(775, 775, BUSY, DAY)).toEqual({
+      start: 760,
+      end: 775,
+    })
+  })
+
+  it('反証: 既存の枠の中から引き始めても作れない', () => {
+    expect(dragRangeFromAnchor(570, 700, BUSY, DAY)).toBeNull()
+  })
+})
+
+describe('clampResize（境界線のドラッグ）', () => {
+  const self = { start: 600, end: 660 }
+
+  it('下端は次の枠の始まりで止まる', () => {
+    expect(clampResize(self, 'end', 900, BUSY, DAY)).toEqual({
+      start: 600,
+      end: 780,
+    })
+  })
+
+  it('上端は前の枠の終わりで止まる', () => {
+    const later = { start: 660, end: 720 }
+    expect(clampResize(later, 'start', 300, BUSY, DAY)).toEqual({
+      start: 600,
+      end: 720,
+    })
+  })
+
+  it('空いている範囲では指定どおりに動く', () => {
+    expect(clampResize(self, 'end', 720, BUSY, DAY)).toEqual({
+      start: 600,
+      end: 720,
+    })
+  })
+
+  it('反証: 端を反対側まで引いても最小の長さは残る', () => {
+    expect(clampResize(self, 'end', 300, BUSY, DAY)).toEqual({
+      start: 600,
+      end: 615,
+    })
+    expect(clampResize(self, 'start', 900, BUSY, DAY)).toEqual({
+      start: 645,
+      end: 660,
+    })
+  })
+
+  it('隣に枠が無ければ操作範囲の端で止まる', () => {
+    expect(clampResize(self, 'end', 5000, [], DAY)).toEqual({
+      start: 600,
+      end: 1440,
+    })
+  })
+})
+
+describe('canPlaceRange（枠の移動）', () => {
+  it('空いていれば置ける。境界が接するだけなら置ける', () => {
+    expect(canPlaceRange({ start: 600, end: 780 }, BUSY, DAY)).toBe(true)
+  })
+
+  it('反証: 少しでも重なれば置けない', () => {
+    expect(canPlaceRange({ start: 585, end: 645 }, BUSY, DAY)).toBe(false)
+    expect(canPlaceRange({ start: 720, end: 795 }, BUSY, DAY)).toBe(false)
+  })
+
+  it('反証: 既存の枠をまるごと覆う位置にも置けない', () => {
+    expect(canPlaceRange({ start: 500, end: 1000 }, BUSY, DAY)).toBe(false)
+  })
+
+  it('反証: 操作範囲からはみ出す位置には置けない', () => {
+    expect(canPlaceRange({ start: 1400, end: 1460 }, [], DAY)).toBe(false)
+  })
+})
+
 describe('layoutDayColumn', () => {
-  it('その日の欠片に位置・高さ・列を付ける', () => {
+  it('その日の欠片に位置・高さを付ける', () => {
     const got = layoutDayColumn(
       [
         { id: 'a', workDate: '2026-11-10', startMinute: 540, endMinute: 600 },
@@ -164,8 +288,6 @@ describe('layoutDayColumn', () => {
       top: 0,
       height: 60,
       continuesFromPrevDay: true,
-      column: 0,
-      columnCount: 1,
     })
     expect(got[1]).toMatchObject({ top: 540, height: 60 })
   })

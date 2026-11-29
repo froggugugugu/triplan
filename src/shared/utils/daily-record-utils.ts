@@ -4,6 +4,7 @@
  * クライアント（表示・ガード）とサーバー（再集計 `server/src/daily-records/reconcile.ts`）で
  * 同じ判定を使うため shared に置く。設計: output/design/ARCH_daily-time-records.md §5.4.1。
  *
+ * - 同じ担当者の枠は重ならない（D20）。判定は絶対軸の半開区間で行う
  * - 枠は 0 時で分割し、計上日ごとに予定／実績を判定する（D3・D15）
  * - 実績になるのは案件枠（projectId あり）の計上日 < asOf の部分だけ（D8・D10）
  * - 人月への換算は担当者×月×案件の合計で1回だけ丸める（NFR-001）
@@ -39,6 +40,59 @@ function addDays(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`)
   d.setUTCDate(d.getUTCDate() + days)
   return d.toISOString().slice(0, 10)
+}
+
+/** 絶対軸（1970-01-01 の 0 時からの分）での半開区間 [start, end) */
+export type AbsoluteRange = { start: number; end: number }
+
+/**
+ * 枠を絶対軸の区間へ直す。`workDate` の違う枠同士（日をまたぐ枠と翌日の枠など）を
+ * 同じ物差しで比べるために使う。暦の計算は UTC で行い、タイムゾーンの影響を受けない
+ */
+export function toAbsoluteRange(span: RecordSpan): AbsoluteRange {
+  const dayIndex = Math.round(
+    Date.parse(`${span.workDate}T00:00:00Z`) / 86_400_000,
+  )
+  const base = dayIndex * MINUTES_PER_DAY
+  return { start: base + span.startMinute, end: base + span.endMinute }
+}
+
+/** 2つの枠の時間が重なるか。境界が接するだけ（終了＝次の開始）は重ならない */
+export function recordsOverlap(a: RecordSpan, b: RecordSpan): boolean {
+  const ra = toAbsoluteRange(a)
+  const rb = toAbsoluteRange(b)
+  return ra.start < rb.end && rb.start < ra.end
+}
+
+/**
+ * 同じ担当者の枠のうち、候補と時間が重なるものを返す（無ければ null）。
+ *
+ * 1人の実行時間は同時に2つへ使えないため、枠の重なりは認めない（D20。予定・実績・
+ * 未分類の別を問わない）。UI・ストア・サーバーが同じ判定を使う。
+ * 候補自身（同じ id）は除く。複数重なるときは開始の早い枠（同時なら id 昇順）を返す
+ */
+export function findOverlappingRecord<
+  R extends RecordSpan & { id: string; memberId: string },
+>(
+  candidate: RecordSpan & { id?: string; memberId: string },
+  records: readonly R[],
+): R | null {
+  let found: R | null = null
+  let foundStart = Number.POSITIVE_INFINITY
+  for (const record of records) {
+    if (record.memberId !== candidate.memberId) continue
+    if (candidate.id !== undefined && record.id === candidate.id) continue
+    if (!recordsOverlap(candidate, record)) continue
+    const start = toAbsoluteRange(record).start
+    if (
+      start < foundStart ||
+      (start === foundStart && found !== null && record.id < found.id)
+    ) {
+      found = record
+      foundStart = start
+    }
+  }
+  return found
 }
 
 /** 枠を 0 時で分割する。24:00 ちょうどで終わる枠は翌日に 0 分を作らない */
