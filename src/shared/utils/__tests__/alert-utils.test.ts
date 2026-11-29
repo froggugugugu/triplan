@@ -600,6 +600,15 @@ describe('collectUnplannedWorkAlerts（計画外の稼働）', () => {
     ])
   })
 
+  it('反証: 0.05人月に満たない値には時間の目安を添えない（逆算の丸めで1時間が約2時間になるため）', () => {
+    const alerts = collect([
+      row(P1_UNPLANNED, P1, M1, { '2026-11': 0.01, '2026-12': 0.04 }),
+    ])
+    expect(alerts[0]?.message).toBe(
+      'P012 基幹刷新: 山田さんの計画外稼働 2026-11 0.01人月、2026-12 0.04人月',
+    )
+  })
+
   it('複数の月は月の昇順に1件へまとめ、案件×担当者ごとに分ける', () => {
     const alerts = collect([
       row(P1_UNPLANNED, P1, M1, { '2026-12': 0.1, '2026-10': 0.05 }),

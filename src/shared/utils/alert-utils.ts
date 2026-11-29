@@ -427,6 +427,9 @@ export interface UnplannedWorkAlertInput {
  *   そのものに付いた行
  * - 金額は出さない（人月と、人月から逆換算した時間だけ）。作業記録のメモも載せない
  */
+/** 計画外稼働アラートで時間の目安を添える下限（0.01 人月を1とした単位） */
+const MIN_UNITS_FOR_HOURS = 5
+
 export function collectUnplannedWorkAlerts(
   input: UnplannedWorkAlertInput,
 ): AppAlert[] {
@@ -469,6 +472,11 @@ export function collectUnplannedWorkAlerts(
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([month, units]) => {
         const manMonths = units / 100
+        // 時間は 0.01 刻みの人月からの逆算。小さい値では丸めの誤差が目立つ
+        // （1時間の実績が「約2時間」になる）ので、0.05 人月以上のときだけ添える
+        if (units < MIN_UNITS_FOR_HOURS) {
+          return `${month} ${manMonths.toFixed(2)}人月`
+        }
         const hours = Math.round(manMonths * workdaysPerMonth * hoursPerDay)
         return `${month} ${manMonths.toFixed(2)}人月（約${hours}時間・換算）`
       })
