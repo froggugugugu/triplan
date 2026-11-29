@@ -1,8 +1,17 @@
-# 機能リファレンス: 認証・権限・監査・全社設定
+---
+type: document
+title: "機能リファレンス: 認証・権限・監査・全社設定"
+description: "ロール5段階と権限マトリクス、金額情報の表示制御、全社設定（appSettings）、個人向け導線、日次の作業記録の権限、監査証跡、楽観ロックの仕様と設計判断をまとめる。"
+tags: [reference, project, auth, rbac, audit, settings]
+status: stable
+sources:
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
+---
 
 > [`docs/project.md`](../../project.md) から分割した詳細リファレンス。常時ロードされないため、必要なときにこのファイルを直接Readする。
 
-### ロール・権限設計
+## ロール・権限設計
 
 postgresモードのロールを5段階の線形階層 `admin ⊇ manager ⊇ editor ⊇ viewer ⊇ partner` へ
 拡張し、判定は権限マトリクス（`hasPermission`）で行う。定義はクライアント
@@ -12,27 +21,34 @@ postgresモードのロールを5段階の線形階層 `admin ⊇ manager ⊇ ed
 | ---- | ----- | ------- | ------ | ------ | ------- |
 | `users:manage`（ユーザー管理・SSO設定） | ✓ | - | - | - | - |
 | `settings:manage`（全社設定） | ✓ | ✓ | - | - | - |
-| `governance:approve`（CR承認・凍結・月次締め） | ✓ | ✓ | - | - | - |
+| `governance:approve`（月次締めと締めの解除） | ✓ | ✓ | - | - | - |
 | `data:write`（業務データ編集） | ✓ | ✓ | ✓ | - | - |
 | `financials:read`（金額情報の閲覧） | ✓ | ✓ | ✓ | ✓ | - |
 | `data:read`（業務データ閲覧） | ✓ | ✓ | ✓ | ✓ | ✓ |
 | `people:sensitive-read`（担当者の希望など人に関するセンシティブ情報） | ✓ | ✓ | - | - | - |
+| `daily-records:proxy`（日次の作業記録の代理入力） | ✓ | ✓ | - | - | - |
 
 - `partner`=協力会社等の外部関係者（閲覧のみ・金額マスク）、`manager`=PM/部門長
+- **`governance:approve`を実際に要求しているのは月次締めだけ**（サーバー: `server/src/routes/entities/actuals.ts`の`monthlyCloseEvents`、
+  画面: `MonthlyActualsPage`）。`src/shared/types/auth.ts`のコメントは「変更要求の承認・ベースライン凍結」の権限と説明しているが、
+  変更要求（`changeRequests`）と計画の凍結（`projectBaselines`）の書込みは`data:write`（editor 以上）で通り、画面側にも権限の判定は無い。
+  承認と凍結を manager 以上に限るなら、サーバーの`writeGuard`と画面のガードの追加が要る（未実装）
 - `people:sensitive-read`は`financials:read`とは別軸。1on1由来の希望（MemberPreference）を読めるのは admin / manager と本人のみ（本人判定は`AuthUser.memberId`、行の絞り込みはサーバー側）
+- **日次の作業記録は権限ではなく本人かどうかで決まる**。本人（`users.member_id` が枠の担当者と一致）は partner・viewer を含む
+  全ロールで自分の枠を書ける。`daily-records:proxy` は他人の枠を代理で書くための権限（後述「日次の作業記録の権限とメモの秘匿」）
 - ガバナンス原則: 最小権限・職務分掌（editorは承認不可）・管理者権限の分離（users:manageはadminのみ）
 - DB enum（`user_role`）へは`manager`/`partner`を末尾追加（`ALTER TYPE ... ADD VALUE`、
   マイグレーション0009。既存3ロール値は不変＝後方互換）
 
-### 金額情報の表示制御（要求#2）
+## 金額情報の表示制御（要求#2）
 
 `financials:read`権限に基づき金額情報（予算・単価・受注額・EVM金額等）の表示を制御する。
 
 - **判定**: `useCanViewFinancials()`（`shared/hooks/use-financial-visibility.ts`）。
   postgresモード=ロールの`financials:read`（未ログインはフェイルクローズ）、
-  localモード=`app-store.showFinancials`トグル（システム設定の「金額の表示」。認証が無いため
+  localモード=`app-store.showFinancials`トグル（`/admin/settings`の「金額の表示」。認証が無いため
   画面共有・協力会社同席時の利便機能【仮定】）
-- **適用面**: ①`/budget`・`/statements`は`FinancialAccessGuard`でページ単位ブロック
+- **適用面**: ①`/budget`・`/statements`・`/estimates`は`FinancialAccessGuard`でページ単位ブロック
   ②サイドバーの金額系メニュー非表示 ③`/reports`のCSV金額帳票セクション非表示
   ④ダッシュボードのEVMパネル・売上予算比較チャート非表示＋予算超過アラート除外
   ⑤チーム画面の単価履歴・契約単価履歴セクション非表示
@@ -43,13 +59,14 @@ postgresモードのロールを5段階の線形階層 `admin ⊇ manager ⊇ ed
   projects→contractAmountをnull。`crud-factory.ts`の`readGuard`/`redactRow`）
 - **既知の残ギャップ**: プロジェクト一覧から開くEVM/商流/What-ifダイアログ内の金額表示は
   クライアント側マスク未適用（postgresモードではサーバー側マスクにより実データは取得不能。
-  localモードのトグルはページ単位ガードが主）。段階適用の方針は設計文書§4.3参照
+  localモードのトグルはページ単位ガードが主）
 
-### 業務定数の設定化とappSettings API（P0）
+## 業務定数の設定化とappSettings API（P0）
 
-のP0として、ハードコードだった業務定数を全社設定へ昇格した（既定値=従来の固定値、
-決定論は「設定値の明示」で維持）。編集はシステム設定ポップオーバー（`Layout.tsx`。
-postgresモードでは`settings:manage`権限=admin/managerのみ表示、localモードは常時）。
+ハードコードだった業務定数を全社設定へ昇格した（既定値=従来の固定値、
+決定論は「設定値の明示」で維持）。編集は管理画面の全社設定（`/admin/settings`、`SystemSettingsPage`。
+postgresモードでは`settings:manage`権限=admin/managerのみ、localモードは常時。当初はサイドバーの
+ポップオーバーで編集していたが管理画面へ移した）。
 
 | 設定 | 既定値 | 影響範囲 |
 | ---- | ------ | -------- |
@@ -64,12 +81,12 @@ postgresモードでは`settings:manage`権限=admin/managerのみ表示、local
 永続化は`DataAdapter.loadAppSettings()/updateAppSettings()`（フィールド単位パッチ）経由で、
 postgresモードは`/api/appSettings`（PATCH=settings:manage、GET=金額系フィールドはpartnerへ
 キーごと非返却）に到達する。これにより概算単価・係数・為替レートの「postgresモード未反映」
-という既知ギャップも解消（`docs/data-model.md`「既知の制限事項」参照）。
-通貨単位ラベルは「万円」表記のまま**仕様として確定**（2026-08-18、:
+という既知ギャップも解消（[data-model/drizzle.md](../data-model/drizzle.md)「既知の制限事項」参照）。
+通貨単位ラベルは「万円」表記のまま**仕様として確定**（2026-08-18。
 **i18nはスコープ外をユーザーが正式決定**。本ツールは日本語・日本のSI商習慣特化であり、
 多言語化・多通貨化は行わない。旧方針「i18n基盤導入（P2-a）と同時に辞書化」は廃止）。
 
-### アカウントメニューとログアウト（postgresモード専用）
+## アカウントメニューとログアウト（postgresモード専用）
 
 サイドバー下部にログイン中のユーザー（表示名・メール・ロール）を出し、そこから
 ログアウトできるようにした。**それまでログアウトの導線が一切無く**、別ロールで
@@ -77,7 +94,7 @@ postgresモードは`/api/appSettings`（PATCH=settings:manage、GET=金額系�
 `logout()`（リフレッシュトークンの失効＋メモリ上のアクセストークン破棄）のあと
 `/login`へ`replace`遷移する。localモードは認証が無いためメニュー自体を出さない。
 
-### 個人向け導線（postgresモード専用）
+## 個人向け導線（postgresモード専用）
 
 全画面が組織・案件の視点で作られており、担当者個人が「自分は何をいつまでにやるのか」を
 見る場所が無かった（partner・viewerには特に使い道が無い状態だった）。
@@ -90,18 +107,20 @@ postgresモードは`/api/appSettings`（PATCH=settings:manage、GET=金額系�
   「JSONインポートで全ユーザーが消えてログインできない」は担当者紐づけの自動解除より
   遥かに危険なため、参照整合性はアプリ側で担保する（存在しないmemberIdは未紐づけ扱い）。
   回帰テストを`full-stack.integration.test.ts`のexport/import往復へ追加済み
-- **画面**: `/my-tasks`。集計は`shared/utils/my-task-utils.ts`の純関数（金額を扱わない）
+- **画面**: マイワークの3タブ（`/my-work`・`/daily-records`・`/my-tasks`。構成は [routing.md](routing.md) 参照）。
+  `/my-tasks`の集計は`shared/utils/my-task-utils.ts`の純関数（金額を扱わない）
 
-### 日次の作業記録の権限とメモの秘匿（postgresモード専用・サーバー側）
+## 日次の作業記録の権限とメモの秘匿（postgresモード専用）
 
-画面は未実装（API とストアまで）。ルールの一覧は
+画面は `/daily-records`（日・週・日記ビュー。操作とクエリは [routing.md](routing.md) の「作業記録」）。
+認可の実体はサーバー側（`server/src/routes/entities/daily-records.ts`）にある。ルールの一覧は
 [data-model/validation-rules.md](../data-model/validation-rules.md) の「日次の作業記録」を参照。
 
 - **本人**は、ログイン中の利用者の `users.member_id` が枠の担当者と一致することで決まる（ロールは問わない。
   partner・viewer も自分の枠は書ける）。トークンは担当者 id を持たないので、毎リクエスト DB を読む
   （`server/src/auth/viewer-member.ts`）。1担当者に紐づく利用者は1人まで（部分 unique）
 - **代理入力**は権限 `daily-records:proxy`（admin・manager）。他人の枠の作成・変更・削除ができ、
-  枠に「代理入力」と入力者の名前が残る
+  枠に「代理入力」と入力者の名前が残る。画面側の判定は `shared/hooks/use-can-proxy-daily-records.ts`
 - **メモは本人と、そのメモを最後に書いた利用者だけが読める**。管理者も読めない。漏れる経路をすべて塞いでいる:
   応答（`note` キー自体を落とす）／監査証跡（`[非表示]`）／JSON エクスポート（列を選ばない）／
   サーバーログ（`req.body.note` を伏せる。書込みの想定外エラーは種類だけを記録し、固定の文言を返す）／
@@ -111,11 +130,11 @@ postgresモードは`/api/appSettings`（PATCH=settings:manage、GET=金額系�
   「メモが空かどうか」だけは代理入力者に分かる（設計上の許容）
 - 本人以外も、枠の時間と案件は読める（メモは読めない）
 
-### 汎用監査証跡（postgresモード専用）
+## 汎用監査証跡（postgresモード専用）
 
 2026-08-22、「誰がいつ何を変えたか分からない」状態を解消するため、業務データの
 変更履歴を全エンティティで自動記録するようにした（月次締めで数字を確定させる製品が
-変更を追跡できないのは整合しない、というの指摘への対応）。
+変更を追跡できないのは整合しない、という指摘への対応）。
 
 - **記録**: `crud-factory`のPOST/PATCH/DELETE/batchが**業務操作と同一トランザクションで**
   `auditLogs`へ追記する。通知（fire-and-forget）と違い、監査は記録漏れを許容すると
@@ -146,7 +165,7 @@ postgresモードは`/api/appSettings`（PATCH=settings:manage、GET=金額系�
   保持状況（総件数・最古の記録日時）は`GET /api/auditLogs/stats`で取得し、実行前に提示する
 - **localモード**: 対象外（認証が無くactorを特定できない単一ユーザー前提のため）
 
-### 楽観ロック（postgresモード専用）
+## 楽観ロック（postgresモード専用）
 
 複数人が同じレコードを編集したとき、後から保存した側が黙って上書きする
 （last-write-wins）状態を解消した。月次締めで数字を確定させる製品として、
@@ -164,8 +183,8 @@ postgresモードは`/api/appSettings`（PATCH=settings:manage、GET=金額系�
 - **サーバー確定行の反映が必須**: サーバーは`updatedAt`を**サーバー時計**で更新するため、
   各ストアの`.update()`は`.then((saved) => set(...))`で応答をローカルへ書き戻す
   （`create`側と同じ形）。反映しないと次回の期待値がクライアント時計のまま残り、
-  **単独ユーザーでも2回目の更新が必ず412になる**（21箇所すべてに適用）
-- **適用範囲**: `updatedAt`を持つ14ストア・22箇所（ユーザーが画面で編集するレコード）。
+  **単独ユーザーでも2回目の更新が必ず412になる**（期待値を送る更新すべてに適用）
+- **適用範囲**: `updatedAt`を持ち、ユーザーが画面で編集するレコード（`src/stores/`で`expectedUpdatedAt`を渡している19ストア）。
   **カスケード的な副作用更新は対象外**（`DivisionBudget.initialAmount`の自動再計算、
   サブカテゴリ削除時の`techTags.subCategoryId`クリア等。本体の操作は成功したのに
   連動更新だけ競合で止まると不整合になるため）。`updatedAt`を持たないエンティティ

@@ -1,4 +1,13 @@
-# ディレクトリ構成: `src/shared/`・`infrastructure/`・`stores/`・`lib/`
+---
+type: document
+title: "ディレクトリ構成: src/shared/・infrastructure/・stores/・lib/"
+description: "src/shared/（components・data・hooks・types・utils）と src/infrastructure/・src/stores/・src/lib/・src/test/ にあるファイルの役割を一覧する。"
+tags: [reference, architecture, directory-structure, shared, infrastructure, stores]
+status: stable
+sources:
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
+---
 
 > [`docs/architecture.md`](../../architecture.md) から分割した詳細リファレンス。常時ロードされないため、必要なときにこのファイルを直接Readする。
 
@@ -20,21 +29,15 @@ src/
 │   │   ├── MyWorkTabs.tsx # マイワークのタブ定義とisMyWorkPath（サイドバーの現在地判定）
 │   │   ├── PageHeader.tsx # 全画面共通のページ見出し（タイトル・説明・titleAddon・actions）
 │   │   ├── ProjectWorkspaceBar.tsx # プロジェクト単位5画面の共通バー（セレクタ＋タブ）。isProjectWorkspacePathも提供
-│   │   ├── Layout.tsx     # アプリ全体のレイアウト（ナビゲーション・アカウントメニュー・
-│   │                    **アカウントメニュー**（postgresモードのみ。ログイン中のユーザー名/メール/
-│   │                    ロールとログアウト。: auth-storeのlogoutは以前から実装済みだったが
-│   │                    UIから呼ぶ導線が無く、ログイン後に抜ける手段が無かった）・
-│   │   │                    **横断検索パレット**（Cmd+K/Ctrl+Kのkeydownをdocumentで
-│   │   │                    購読して開閉、サイドバー先頭にGlobalSearchTriggerを配置）を含む。
-│   │   │                    ナビは業務の時系列でグループ化（先頭=ダッシュボード／「計画」=
-│   │   │                    チーム・プロジェクト・WBS・スケジュール・アサイン・予算管理／「月次」=
-│   │   │                    月次実績・月次明細・レポート）。現在地はbg-primary/10+text-primaryで
-│   │   │                    ホバー（accent）と区別。/reportsへの導線はサイドバー「レポート」に一本化
-│   │   │                    （旧「データ管理」ボタンは廃止）。ポップオーバーはセクション化: 冒頭に
-│   │   │                    年度開始月・金額の表示（local）／「全社設定値」=概算単価・係数・為替レート・
-│   │   │                    人月換算・スキルレビュー周期・時間換算・ベースライン乖離閾値／
-│   │   │                    「マスタ・テンプレート」=WBSテンプレート・ドキュメントテンプレート・技術タグ・
-│   │   │                    所属会社／「管理者」=ユーザー管理・SSO設定・通知設定。max-h-[85vh]でスクロール可）
+│   │   ├── Layout.tsx     # 業務画面全体のレイアウト（サイドバーのナビゲーション・**横断検索パレット**
+│   │   │                    （Cmd+K/Ctrl+Kのkeydownをdocumentで購読して開閉、サイドバー先頭にGlobalSearchTriggerを配置）・
+│   │   │                    テーマ切替・**アカウントメニュー**（postgresモードのみ。ポップオーバーにログイン中の
+│   │   │                    利用者情報とログアウト）・管理画面（/admin/settings）への入口ボタン）。
+│   │   │                    ナビ（navSections）は見出しなしの先頭=ダッシュボード・ポートフォリオ・マイワーク／
+│   │   │                    「プロジェクト」=プロジェクト一覧・ワークスペース／「組織・予算」=チーム・
+│   │   │                    組織設計の試算・予算管理／「月次」=月次実績・月次明細・レポート。
+│   │   │                    項目はfinancial（金額系）・authenticatedOnly（認証があるときだけ）で出し分ける。
+│   │   │                    全社設定・マスタ・管理者向け画面への遷移はここに持たず、AdminLayout（features/admin）が担う
 │   │   ├── NameInputDialog.tsx # 名称入力汎用ダイアログ（部門/課/所属会社の追加・編集で使用）
 │   │   ├── FinancialAccessGuard.tsx # 金額専用ページ（/budget・/statements）のページ単位ガード。
 │   │   │                    useCanViewFinancialsがfalseならページ本体を描画せず案内カードへ差し替える（フェイルクローズ）
@@ -65,7 +68,7 @@ src/
 │   │       └── theme-color-picker
 │   ├── data/
 │   │   ├── demo-data.ts       # デモデータ生成（generateDemoData）。元features/reports/data/から移設
-│   │   │                        （初期設定ウィザードからも使うためshared化、旧位置はリエクスポート。
+│   │   │                        （初期設定ウィザードからも使うためshared化。旧位置features/reports/data/は現存しない。
 │   │   │                        demo-members.ts/demo-projects.tsも同時移設）
 │   │   ├── tech-tag-master.ts  # 技術タグマスタデータ（17カテゴリ・199タグ）
 │   │   ├── document-template-master.ts  # ドキュメントテンプレートのマスタデータ。IPA公開情報（共通フレーム2013・非機能要求グレード2018・機能要件の合意形成ガイド・ユーザのための要件定義ガイド第2版）ベースの33テンプレート。固定UUID（d0c00000-...連番）でSTANDARD_WBS_TEMPLATEからの紐づけを保証。本文はOKF v0.2準拠（frontmatterのtype必須）。createEmptyOkfContent（新規作成時の初期本文）もここ
@@ -73,11 +76,17 @@ src/
 │   ├── hooks/
 │   │   ├── use-toast.ts
 │   │   ├── use-theme-color.ts
-│   │   └── use-financial-visibility.ts  # 金額情報の表示可否（useCanViewFinancials。
-│   │                                      postgresモード=financials:read権限／localモード=app-storeの表示トグル）
+│   │   ├── use-financial-visibility.ts  # 金額情報の表示可否（useCanViewFinancials。
+│   │   │                                  postgresモード=financials:read権限／localモード=app-storeの表示トグル）
+│   │   ├── use-admin-permissions.ts # 管理画面の各機能を触れるかの判定（useAdminPermission）。localモードは常に許可、
+│   │   │                              postgresモードは権限マトリクスに従い未ログインはフェイルクローズ
+│   │   ├── use-can-proxy-daily-records.ts # 日次の作業記録で他人の枠を代理入力できるかの判定（useCanProxyDailyRecords）。
+│   │   │                              localモードは常にfalse、postgresモードは`daily-records:proxy`を持つときだけtrue
+│   │   ├── use-grid-context.ts # AG Gridの`context`に渡すオブジェクトを作る（useGridContext）。常に同じオブジェクトを返して
+│   │   │                              中身だけを更新し、値が変わったらセルを描き直させる（contextは初期化時だけ有効なため）
 │   │   ├── use-project-selection.ts # 作業中のプロジェクトの選択（クエリ→location.state→app-storeの順に初期選択し、5画面で引き継ぐ）
-│   │   ├── use-org-labels.ts  # 組織階層の呼称（useOrgLabels。全社設定orgLevel1Label/orgLevel2Label、既定「部門」「課」）
-│   ├── types/             # Zodスキーマ定義（23ファイル + index.ts、estimate-snapshot.ts（superRefineで方法と根拠の整合を検証、`.partial()`が要る場面はEstimateSnapshotFieldsSchema）含む、budget.ts / company.ts / personnel-plan.ts / skill.ts / project-progress.ts / project-baseline.ts / change-request.ts / billing-milestone.ts / wbs-template.ts（再帰スキーマ、z.lazy使用）含む）
+│   │   └── use-org-labels.ts  # 組織階層の呼称（useOrgLabels。全社設定orgLevel1Label/orgLevel2Label、既定「部門」「課」）
+│   ├── types/             # Zodスキーマ定義（36ファイル + index.ts。エンティティ別の索引は [data-model.md](../../data-model.md)。エンティティ以外に date-only.ts（DateOnlySchema＝`YYYY-MM-DD`を暦の実在まで検証）・org-labels.ts（組織階層の呼称のスキーマと既定値）・theme-color.ts（ThemeColorSchemaとgetThemeColor等＝ライト/ダーク別の色の解決）・snapshot.ts（スナップショットのタグ・メタ・履歴のスキーマ）を持つ。estimate-snapshot.ts（superRefineで方法と根拠の整合を検証、`.partial()`が要る場面はEstimateSnapshotFieldsSchema）含む、budget.ts / company.ts / personnel-plan.ts / skill.ts / project-progress.ts / project-baseline.ts / change-request.ts / billing-milestone.ts / wbs-template.ts（再帰スキーマ、z.lazy使用）含む）
 │   └── utils/             # 共有ユーティリティ
 │       ├── tag-filter.ts       # タグ検索フィルタ
 │       ├── project-display.ts  # プロジェクト名表示（確度付き）
@@ -109,9 +118,9 @@ src/
 │       │                         （completedAt基準、工数0の案件はタスク数ベースへ自動フォールバック）・
 │       │                         hasAnyCompletedTask）。EV算出のためevm-utils（shared層）から参照するので
 │       │                         shared化し、features/projects/utils/wbs-progress-utils.tsはリエクスポート＋
-│       │                         getIncompleteVisibleIds（UI専用フィルタ）のみを持つ
+│       │                         getIncompleteVisibleIds・getMatchingVisibleIds（UI用の表示対象抽出）を持つ
 │       ├── project-code-generator.ts # プロジェクトコード自動採番（generateProjectCode）。元features/projects/
-│       │                         utils/code-generator.tsから移設（旧位置はリエクスポート）
+│       │                         utils/code-generator.tsから移設（旧位置のファイルは現存せず、利用側は本ファイルを直接importする）
 │       ├── wbs-template-apply.ts # WBSテンプレート一括適用（applyWbsTemplate、store非依存・注入型）。
 │       │                         元features/projects/utils/wbs-template.tsから移設（│       │                         初期設定ウィザードからも使うためshared化、旧位置はリエクスポート）
 │       ├── csv-utils.ts        # CSV生成（escapeCsvField=RFC 4180準拠エスケープ・toCsvContent・
@@ -132,9 +141,9 @@ src/
 │       │                         両方を使うため、循環依存を避けて独立ファイルに配置。
 │       │                         元features/budget/utils/expense-budget-utils.tsから移設（リエクスポート維持）
 │       ├── resource-histogram-utils.ts # 山積みグラフ用の集計（isMemberActiveInMonth・
-│       ├── org-design-utils.ts # 組織設計の試算（兼務・稼働率・コスト・希望の充足、案の作成・移動・現組織との比較）。純関数
 │       │                         calcResourceHistogram＝月次の需要（アサイン合計）と供給（在籍メンバーの
 │       │                         capacityRatio合計）・calcProjectMemberHistogram＝案件内の月×メンバー配分）
+│       ├── org-design-utils.ts # 組織設計の試算（兼務・稼働率・コスト・希望の充足、案の作成・移動・現組織との比較）。純関数
 │       ├── evm-utils.ts        # EVM（PV/EV/AC）コアアルゴリズム。2026-08-15に「入力させないEVM」
 │       │                         （非公開の設計文書）へ刷新: calcPvFromBaseline（ベースラインの
 │       │                         月次計画コストを配分の形として使いBACへスケール）・getActiveBaseline（最大version）・
@@ -154,43 +163,43 @@ src/
 │       │                         features/projects/utils/project-summary-utilsがリエクスポート）。features/budgetから共有化
 │       │                         （依存方向ルール遵守）+ __tests__/
 │       ├── assignment-snapshot-utils.ts # アサインスナップショットの取得と差分（純関数）。
-      │                         buildAssignmentSnapshotEntries=対象案件のアサインをタスク×メンバー
-      │                         粒度で記録（配分が全て0の行は含めない・元オブジェクトを共有しない）／
-      │                         diffAssignmentSnapshot=added/removed/changedと変化した月・増減量／
-      │                         summarizeAssignmentDiff。**変化が無い行は返さない**（差分だけを見せる）
-      ├── master-import-core.ts # マスタCSV一括登録の列定義とヘッダ解決（純関数）。
-      │                         COLUMN_SPECS=**列定義の正本**（テンプレート生成・取込・画面表示が
-      │                         これ1つを読む）／normalizeHeader=必須マーク`*`・前後空白・全角英数の
-      │                         吸収／detectMonthColumns=YYYY-MM列の検出／buildTemplateCsv=
-      │                         ヘッダのみのBOM付きテンプレート（**記入例の行は入れない**＝
-      │                         消し忘れでサンプルが登録される事故の防止）
-      ├── master-import-members.ts / master-import-projects.ts / master-import-assignments.ts
-      │                       # 3種の突合（純関数）。既存と一致した行はskipして報告
-      │                         （移行は新規登録が主）。projectsは親コードで階層を解決し
-      │                         **行順に依存しない**（循環・親不明・5階層超はskip）、
-      │                         assignmentsは横持ち（月が列）で締め済み月のセルを落とす
-      ├── master-import-preview.ts # 「実際に登録される内容」の整形（純関数）。
-      │                         既存マスタのidは名前へ引き直し、これから作るものは「（新規）」と
-      │                         示す／プロジェクトは階層をインデントで／アサインは月を列にして
-      │                         合計つき（配分の無い月は空欄＝「入力した0」と区別）。
-      │                         **取り込まない行は含めない**（登録されるものだけを見せる）
-      ├── master-import-apply.ts # 取込の適用。ストアのアクションを**注入**して
-      │                         受け取りストア非依存（applyWbsTemplateと同じ形）。
-      │                         マスタは重複作成せず、プロジェクトはlevel昇順＝親が先に作られる
-      ├── color-contrast.ts   # 背景色に対して読める文字色を選ぶ（純関数）。
-      │                         getRelativeLuminance/getContrastRatio（WCAG 2.1）と
-      │                         pickReadableTextColor（白/黒の二択。**分岐点でも約4.58:1で
-      │                         必ずAAを満たす**）。技術タグの色はユーザー指定のため
-      │                         文字色を#fff固定にするとコントラスト不足になる（実測166件）
-      ├── task-assignee-utils.ts # WBSの担当者表示（純関数）。
-      │                         buildTaskAssigneeMap=タスクid→主担当（対象期間の配分が最大の
-      │                         メンバー、同率は氏名比較で決定論的）＋他N名。実績の例外入力が
-      │                         ある月は実績を優先（AC解決と同じ規則）。**タスク自身は担当者を
-      │                         持たない**ためアサインからの派生表示で、データ追加はしない。
-      │                         行ごとに解決するとO(タスク数 × アサイン数)になるため
-      │                         呼び出し側（WbsPage）が一度だけMapを構築して渡す
-      ├── my-work-utils.ts    # マイワークのアサイン俯瞰（自分の配分をルート案件×月へ畳む純関数。金額を扱わない）
-      ├── my-task-utils.ts    # 「自分の担当タスク」の行モデル（純関数）。
+│       │                         buildAssignmentSnapshotEntries=対象案件のアサインをタスク×メンバー
+│       │                         粒度で記録（配分が全て0の行は含めない・元オブジェクトを共有しない）／
+│       │                         diffAssignmentSnapshot=added/removed/changedと変化した月・増減量／
+│       │                         summarizeAssignmentDiff。**変化が無い行は返さない**（差分だけを見せる）
+│       ├── master-import-core.ts # マスタCSV一括登録の列定義とヘッダ解決（純関数）。
+│       │                         COLUMN_SPECS=**列定義の正本**（テンプレート生成・取込・画面表示が
+│       │                         これ1つを読む）／normalizeHeader=必須マーク`*`・前後空白・全角英数の
+│       │                         吸収／detectMonthColumns=YYYY-MM列の検出／buildTemplateCsv=
+│       │                         ヘッダのみのBOM付きテンプレート（**記入例の行は入れない**＝
+│       │                         消し忘れでサンプルが登録される事故の防止）
+│       ├── master-import-members.ts / master-import-projects.ts / master-import-assignments.ts
+│       │                       # 3種の突合（純関数）。既存と一致した行はskipして報告
+│       │                         （移行は新規登録が主）。projectsは親コードで階層を解決し
+│       │                         **行順に依存しない**（循環・親不明・5階層超はskip）、
+│       │                         assignmentsは横持ち（月が列）で締め済み月のセルを落とす
+│       ├── master-import-preview.ts # 「実際に登録される内容」の整形（純関数）。
+│       │                         既存マスタのidは名前へ引き直し、これから作るものは「（新規）」と
+│       │                         示す／プロジェクトは階層をインデントで／アサインは月を列にして
+│       │                         合計つき（配分の無い月は空欄＝「入力した0」と区別）。
+│       │                         **取り込まない行は含めない**（登録されるものだけを見せる）
+│       ├── master-import-apply.ts # 取込の適用。ストアのアクションを**注入**して
+│       │                         受け取りストア非依存（applyWbsTemplateと同じ形）。
+│       │                         マスタは重複作成せず、プロジェクトはlevel昇順＝親が先に作られる
+│       ├── color-contrast.ts   # 背景色に対して読める文字色を選ぶ（純関数）。
+│       │                         getRelativeLuminance/getContrastRatio（WCAG 2.1）と
+│       │                         pickReadableTextColor（白/黒の二択。**分岐点でも約4.58:1で
+│       │                         必ずAAを満たす**）。技術タグの色はユーザー指定のため
+│       │                         文字色を#fff固定にするとコントラスト不足になる（実測166件）
+│       ├── task-assignee-utils.ts # WBSの担当者表示（純関数）。
+│       │                         buildTaskAssigneeMap=タスクid→主担当（対象期間の配分が最大の
+│       │                         メンバー、同率は氏名比較で決定論的）＋他N名。実績の例外入力が
+│       │                         ある月は実績を優先（AC解決と同じ規則）。**タスク自身は担当者を
+│       │                         持たない**ためアサインからの派生表示で、データ追加はしない。
+│       │                         行ごとに解決するとO(タスク数 × アサイン数)になるため
+│       │                         呼び出し側（WbsPage）が一度だけMapを構築して渡す
+│       ├── my-work-utils.ts    # マイワークのアサイン俯瞰（自分の配分をルート案件×月へ畳む純関数。金額を扱わない）
+│       ├── my-task-utils.ts    # 「自分の担当タスク」の行モデル（純関数）。
 │       │                         buildMyTaskRows=自分に配分があるタスクを期日の近い順
 │       │                         （期日なしは末尾）で返す。対象月の配分が全て0のアサイン・
 │       │                         削除済みタスクへの参照は行にしない。期日はresolveTaskDueDate
@@ -243,6 +252,23 @@ src/
 │       │                         calcActualCostAmount（calcAcAtWeekを当週で）・resolveActualReference
 │       │                         （完了時の記録があればそれ）・buildRetrospectiveRows・
 │       │                         calcActualHoursPerFp（最新FP版のtotalFp）・median・calcCalibrationHint
+│       ├── task-creation-core.ts # API起票の対象抽出コア（純関数。buildTaskCreationPlan）。クライアントのドライランと
+│       │                         サーバーの再検証が同じ関数を使う。HTTP呼び出し・DB書込みは呼び出し側の責務
+│       ├── statement-utils.ts  # 月次明細（/statements）のコア（純関数）。buildPartnerPaymentLines（協力会社向け＝契約単価）・
+│       │                         buildClientStatementLines（発注元向け＝見積単価）・合計・CSV行構築・
+│       │                         カスタムCSV用のソース定義（PARTNER_PAYMENT_SOURCE・CLIENT_STATEMENT_SOURCE）
+│       ├── payment-terms-utils.ts # 支払サイトから支払期日を算出（calcPaymentDueDate。日は月の実日数へクランプ）・
+│       │                         表示ラベル（formatPaymentTermsLabel）。純関数
+│       ├── project-finance.ts  # 案件別収支のレコードビルダー（buildProjectFinanceRecords・PROJECT_FINANCE_SOURCE）
+│       ├── csv-mapping-utils.ts # 汎用CSVマッピング基盤の変換コア（純関数）。buildDefaultColumns・applyMappingProfile・
+│       │                         buildMappedCsv。請求マイルストンのソース定義（BILLING_SOURCE・buildBillingRows）も持つ
+│       ├── man-month-utils.ts  # 工数の単位（EffortUnit）と人月換算（convertToManMonths）。CSV取込と
+│       │                         日次の作業記録の月次反映（サーバー再集計）で同じ式を使う
+│       ├── daily-record-utils.ts # 日次の作業記録の集計と月次実績への反映（純関数）。重なり判定（recordsOverlap・
+│       │                         findOverlappingRecord）・0時での分割（splitRecordByDay）・実績分の集計・
+│       │                         人月換算（toManMonthsFromMinutes）・計画に沿った按分（apportionByPlan）・
+│       │                         computeMonthlyActualsFromRecords。クライアントとサーバーの再集計で共用
+│       ├── numeric-input-utils.ts # 数値入力のパース（toHalfWidthNumeral＝全角→半角・stripLeadingZeros・parseNumericInput）
 │       └── skill-utils.ts      # レベル順序・ラベル定数(SKILL_LEVEL_ORDER/SKILL_LEVEL_LABELS)・
 │                                  レベルアップ判定(isSkillLevelUp)・現在レベル導出(getCurrentSkillLevel)・
 │                                  ロードマップ進捗算出(calcSkillRoadmapProgress)・
@@ -256,18 +282,27 @@ src/
 │   └── adapters/          # DataAdapter抽象化（非公開の設計文書）。
 │                             update()の第4引数`options.expectedUpdatedAt`で楽観ロック（│                             PostgresApiAdapterはX-Expected-Updated-Atヘッダーへ載せ、
 │                             LocalJsonAdapterは受け取るが検証しない＝単一ユーザー前提）。
-│                             data-adapter.ts（インターフェース）・entity-registry.ts（EntityMap、24エンティティ）・
+│                             data-adapter.ts（インターフェース）・entity-registry.ts（EntityMap、41エンティティ）・
 │                             authenticated-fetch.ts（postgresモード用の認証付きfetch共通実装、401時1回だけの
 │                             自動リトライ）・local-json-adapter.ts（既存jsonStorageのラップ、挙動変更なし）・
 │                             postgres-api-adapter.ts（APIサーバーへfetch）・adapter-factory.ts
-│                             （VITE_STORAGE_MODEでの選択。postgresモードは現状フェーズ6の業務エンティティ
-│                             ルート実装待ちのためエラーを投げる）
+│                             （getDataAdapter＝VITE_STORAGE_MODEでの選択。`postgres`以外の値はすべてLocalJsonAdapter。
+│                             postgresモードでgetAccessToken/onUnauthorizedを渡さずに呼ぶとエラーを投げる）・
+│                             daily-records-api.ts（日次の作業記録の通信口。postgresモード専用で、
+│                             `DataAdapter.dailyRecords`として公開する。担当者×期間で一覧を取り、書込みの応答が
+│                             月次実績への再集計の結果を一緒に返すため、汎用CRUDには載せない）
 │
-├── stores/                # Zustand状態管理（25ストア（csv-mapping-store・risk-store・estimate-store含む） + reload-all-stores.ts（全21ストア再読込・loadDemoData・clearAllBusinessData）+ index.ts、budget-store / companies-store / personnel-plan-store / skill-store / project-progress-store / project-baseline-store / change-request-store / billing-milestone-store / wbs-template-store / document-template-store / auth-store含む）
+├── stores/                # Zustand状態管理。`*-store.ts`が31ファイル（責務の一覧は [project.md](../../project.md) の「Zustandストア一覧」、
+│                            詳細は [stores.md](../project/stores.md)）+ index.ts。ストア以外に次の3ファイルを持つ:
+│                            reload-all-stores.ts（reloadAllStores＝永続化層から業務ストア27個を再読込。auth-store・tour-storeは対象外。
+│                            loadDemoData・clearAllBusinessDataも持つ）・
+│                            persistence-error.ts（保存・読込の失敗の分類。isForbiddenError・isConflictError・
+│                            isStorageQuotaError・describeSaveFailure）・
+│                            closed-month-notice.ts（notifyClosedMonth＝締め済み月の変更を拒否したときのトースト。
+│                            assignment-storeとdaily-record-storeで共用）
 │
 ├── test/                  # テストセットアップ（setup.ts のみ）
 │
 └── lib/
     └── utils.ts           # cn()ヘルパー（clsx + tailwind-merge）
-```
 ```

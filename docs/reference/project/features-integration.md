@@ -1,8 +1,17 @@
-# 機能リファレンス: 外部連携（完了同期・API起票・公開API・通知）
+---
+type: document
+title: "機能リファレンス: 外部連携（完了同期・API起票・公開API・通知）"
+description: "外部実行管理ツールとの完了同期（CSV・Webhook）、API起票基盤、読み取り専用の公開API v1、チャットツール通知の仕様と設計判断をまとめる。"
+tags: [reference, project, integration, webhook, public-api, notification]
+status: stable
+sources:
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
+---
 
 > [`docs/project.md`](../../project.md) から分割した詳細リファレンス。常時ロードされないため、必要なときにこのファイルを直接Readする。
 
-### 外部実行管理ツールとの完了同期（P1-c改）
+## 外部実行管理ツールとの完了同期（P1-c改）
 
 2026-08-16、非公開の設計文書のPhase 1を実装した。「餅は餅屋」で実行管理を
 委ねた外部ツール（Backlog・Asana・Jira）から**タスク完了の事実を受信**し、WBS完了チェックの
@@ -24,14 +33,14 @@
   未設定時は全401=機能無効）。冪等（同一イベント再送は変化なしに収束しログも増えない）。
   突合不能・解釈不能は**202**で受理してskipログへ記録（4xxを返すと外部ツールのリトライ嵐を招くため）。
   アダプタ: Backlog=`content.changes[]`のstatus変更が一次情報（完了状態名は
-  `TASK_WEBHOOK_BACKLOG_DONE_STATUSES`環境変数で設定可、既定「完了」。で仮定を解消）／Jira=`statusCategory.key==='done'`（言語非依存）／Asana=X-Hook-Secret
+  `TASK_WEBHOOK_BACKLOG_DONE_STATUSES`環境変数で設定可、既定「完了」）／Jira=`statusCategory.key==='done'`（言語非依存）／Asana=X-Hook-Secret
   ハンドシェイク＋APIフェッチ（`ASANA_ACCESS_TOKEN`環境変数、未設定時はasanaソース無効）／
   **GitHub=`X-GitHub-Event`ヘッダで`issues`判定＋action closed/reopened、外部ID`owner/repo#番号`、
   `ping`は202で受理（環境変数の追加なし）**。
   仕様は公式ドキュメント調査に基づく
-- Phase 3（アラート送出）は未着手
+- Phase 3（アラート送出）は実装済み（後述「チャットツール通知（Phase 3）」）
 
-### API起票基盤（行き・postgresモード専用）
+## API起票基盤（行き・postgresモード専用）
 
 2026-08-20、非公開の設計文書に沿ってWBSタスクを外部ツールへAPIで
 一括起票する基盤を実装した。**起票時に外部IDを即時学習する**ため、CSV経路の既知の弱点
@@ -92,7 +101,7 @@
 - **実アカウント検証CLI**（`server/src/scripts/verify-external-tool.ts`）:
   DB・サーバー起動なしで本番と同じ`client.ts`/`payload.ts`を通し、①接続テスト ②起票先の選択肢
   （プロジェクトID・課題種別ID・優先度ID）取得 ③実起票（`EXT_CREATE=1`のときのみ）を行う。
-  トークンは伏字表示。手順は`docs/guide/external-tools-setup.md`
+  トークンは伏字表示。手順は [guide/external-tools-setup.md](../../guide/external-tools-setup.md)
 
 **GitHub連携の非対称性**: 取込（`TaskSyncTool`）には`github`があるが、
 エクスポート形式（`TaskSyncExportFormat` = `Exclude<TaskSyncTool, 'github'>`・
@@ -101,7 +110,7 @@
 CSV取込のgithubプリセットは`externalKey`を推定しない（CSVの`number`列＝`123`を学習すると
 Webhook/API起票側の`owner/repo#123`と別IDになり経路間で突合が分裂するため）。
 
-### 公開API v1（read-only）
+## 公開API v1（read-only）
 
 2026-08-19、外部システム（BI・会計・スクリプト）が「判断の結果」を機械的に取得するための
 読み取り専用APIを実装した（postgresモード専用・最小構成）。
@@ -124,7 +133,7 @@ Webhook/API起票側の`owner/repo#123`と別IDになり経路間で突合が分
   （`project-finance.ts`）をshared/utilsへ移設（旧位置はリエクスポート）
 - 書き込みAPI（実績工数の投入等）はスコープ外（需要が現れたらscope列を追加して拡張）
 
-#### 日次の作業記録との関係
+### 日次の作業記録との関係
 
 - 集計を返す前に、日次の作業記録の「日付の変わり目」まで月次実績を追いつかせる（認証の後。失敗しても応答は止めず、
   反映済みの値を返す）
@@ -132,7 +141,7 @@ Webhook/API起票側の`owner/repo#123`と別IDになり経路間で突合が分
 - `alerts` と日次ダイジェストに「計画外の稼働」が加わる（案件×担当者ごと。人月と換算時間だけで、金額・メモは含めない）
 - 日次の作業記録そのものを返すエンドポイントは無い（月次実績へ集計された値だけが出る）
 
-### チャットツール通知（Phase 3）
+## チャットツール通知（Phase 3）
 
 2026-08-17、非公開の設計文書に沿ってサーバー発の通知送出を実装した
 （postgresモード専用。完了同期のWebhook「受信」と対をなす「送出」側）。
@@ -147,7 +156,7 @@ Webhook/API起票側の`owner/repo#123`と別IDになり経路間で突合が分
     から再利用し、8種（納期超過・遅延予測・納期接近／検収予定日の接近・経過／リスク対応期限／
     SaaS更新期限／稼働超過／ベースライン乖離／予算超過。検収予定日・リスクの文面は金額を
     含めない=決定事項7維持）を
-    重大度順に1通へ集約。envの`NOTIFY_DIGEST_TIME`（HH:MM）で内蔵スケジューラが毎日送信
+    重大度順に1通へ集約（のちに日次の作業記録由来の「計画外の稼働」も加わった）。envの`NOTIFY_DIGEST_TIME`（HH:MM）で内蔵スケジューラが毎日送信
     （未設定なら無効）。チャンネルごとの`minSeverity`で絞り込み、対象0件なら送らない。
     digestログによる同日再送防止（手動送信APIはバイパス）
 - **通知文面に具体的な金額を含めない**（決定事項7。予算超過はダイジェスト専用文面で消化率%のみ）

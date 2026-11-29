@@ -3,17 +3,18 @@ type: document
 title: プロジェクト管理の基礎
 description: プロジェクト管理をしたことがない人向けに、QCD（品質・コスト・納期）と人・モノ・金の関係、管理の基本サイクル、よくある失敗を解説する入門ドキュメント。
 tags: [guide, project-management, basics, qcd]
-status: active
+status: stable
 sources:
-  - PMBOK Guide 第7版（プロジェクトの定義・制約の考え方）
-  - Frederick P. Brooks Jr. "The Mythical Man-Month"（要員追加の逆効果）
+  - resource: "PMBOK Guide 第7版（プロジェクトの定義・制約の考え方）"
+  - resource: "Frederick P. Brooks Jr. \"The Mythical Man-Month\"（要員追加の逆効果）"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
 ---
 
 ## この文書について
 
 プロジェクトの管理を任されたけれど、何をどう見ればいいのか分からない——という方に向けた入門です。
 **ツールの操作は出てきません**。管理という仕事が何をするものなのかを先に掴んでから、
-[triplanの使い所](concept.md) と [利用ガイド](index.md) へ進んでください。
+[triplanの使い所](concept.md) と [利用ガイド](overview.md) へ進んでください。
 
 ---
 
@@ -271,4 +272,4 @@ QCDと人・モノ・金は、こういう関係にあります。
 
 - **[triplanの使い所](concept.md)** — ここまでの考え方を、このツールがどう支えるか。
   何をするツールで、何をしないツールか
-- **[利用ガイド](index.md)** — 実際の画面と操作手順
+- **[利用ガイド](overview.md)** — 実際の画面と操作手順

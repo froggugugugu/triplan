@@ -1,4 +1,13 @@
-# テスト一覧: インフラ・サーバー
+---
+type: document
+title: "テスト一覧: インフラ・サーバー"
+description: "src/infrastructure/（ストレージ・フォームバリデーション・アダプタ切替）と server/（認証・監査・外部ツール・通知・日次記録・統合テスト）のテストファイルごとに、配置先・検証対象・反証ケースを一覧にする。"
+tags: [reference, architecture, testing, vitest, infrastructure, server, testcontainers]
+status: stable
+sources:
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
+---
 
 > [`docs/architecture.md`](../../architecture.md) から分割した詳細リファレンス。常時ロードされないため、必要なときにこのファイルを直接Readする。
 
@@ -6,19 +15,22 @@
 
 | テストファイル              | 配置先                                  | 対象                                           |
 | --------------------------- | --------------------------------------- | ---------------------------------------------- |
-| `snapshot-storage.test.ts`  | `infrastructure/storage/__tests__/`     | スナップショット保存・復元・クォータ管理       |
+| `snapshot-storage.test.ts`  | `infrastructure/storage/__tests__/`     | スナップショット履歴（`snapshotStorage`）。履歴の読み込み（不正なデータは空の履歴）・保存と取得・タグの検証（空文字・日本語・スペース・重複はエラー、ドット/ハイフン/アンダースコアは可）・上限20件を超えると古いものから削除・id指定の取得と削除・全履歴クリア・divisions/sections付きデータの保存と復元 |
 | `database-utils.test.ts`    | `infrastructure/storage/__tests__/`     | 年度月⇄暦月の変換、DatabaseSchemaの既定値付与（status/confidence/completed）、jsonStorageのimport往復 |
 | `validation-schemas.test.ts`| `infrastructure/validation/__tests__/`  | フォームバリデーションスキーマ                 |
 | `budget-form-schemas.test.ts`| `infrastructure/validation/__tests__/` | budgetBreakdownFormSchema（概算額×係数・案件選択・一般経費、更新削除対応）・saasContractFormSchema（人数×単価・金額変更履歴・plan任意フィールドの境界値含む）・otherExpenseActualFormSchema・aiUsageMemberAllocationFormSchema・aiUsageProviderFormSchema（name必須・plan任意の境界値） |
 | `member-form-schema.test.ts`| `infrastructure/validation/__tests__/`  | memberFormSchema（startDate/endDate/所属会社・契約単価・契約形態4値+null境界値） |
 | `skill-form-schemas.test.ts`| `infrastructure/validation/__tests__/`  | skillEvaluationFormSchema・skillRoadmapGoalFormSchema |
 | `project-progress-form-schema.test.ts`| `infrastructure/validation/__tests__/` | projectProgressFormSchema（projectId必須・weekKeyのISO週番号形式・progressRate 0〜100の境界値） |
+| `adapter-factory.test.ts` | `infrastructure/adapters/__tests__/` | `getDataAdapter`のモード切替。`VITE_STORAGE_MODE`未設定・`local`では`LocalJsonAdapter`、`postgres`＋`postgresConfig`では`PostgresApiAdapter`を返す・2回目以降はキャッシュ済みの同一インスタンス（引数は無視）・`resetDataAdapterForTesting`でキャッシュを消せる。**反証**: `postgres`で`postgresConfig`を渡さないと例外を投げる |
 
-### サーバーテスト（`server/src/__tests__/`）
+アダプタの契約テスト（`local-json-adapter.test.ts`・`postgres-api-adapter.test.ts`・`daily-records-api.test.ts`）は [tests-shared.md](tests-shared.md) に載せている。
+
+### サーバーテスト（`server/src/` 配下の各 `__tests__/`）
 
 | テストファイル              | 配置先                                  | 対象                                           |
 | --------------------------- | --------------------------------------- | ---------------------------------------------- |
-| `jwt.test.ts`               | `server/src/auth/__tests__/`             | JWT 発行・検証・有効期限・署名検証             |
+| `jwt.test.ts`               | `server/src/auth/__tests__/`             | アクセストークン（JWT）の発行と検証（claimsの復元・改ざんや無効な文字列は検証失敗）と、リフレッシュトークン（毎回異なる不透明トークン・決定論的なハッシュ・有効期限は未来の日時） |
 | `password.test.ts`          | `server/src/auth/__tests__/`             | Argon2 ハッシュ・検証（安全な比較含む）       |
 | `rbac.test.ts`              | `server/src/auth/__tests__/`             | 5ロール＋権限マトリクス。requireRole/requireEditorOrAbove/requireAdmin・requirePermission（401/403/通過）・全ロール×全権限のマトリクス網羅。**反証**: managerはrequireAdmin不可（管理者権限の分離）／partnerはfinancials:readで403（金額遮断）だがdata:readは通過／未知ロールはフェイルクローズ |
 | `org-design.test.ts` | `server/src/routes/entities/__tests__/` | 担当者の希望の閲覧範囲（`filterPreferencesForViewer`）。admin/managerは全件・他ロールは本人分のみ。**反証**: 担当者に未紐づけは0件／金額を読めるeditor・viewerでも他人の希望は見えない |
@@ -31,3 +43,7 @@
 | `note-visibility.test.ts` | `server/src/daily-records/__tests__/` | 日次の作業記録のメモの列秘匿（純関数）。本人は常に読める・代理入力者は自分が書いたメモだけ・伏せ字は`[非表示]`。**反証**: 本人が書き換えた後は先に書いた代理入力者も読めない／管理者（未紐づけ）は読めない／書いた人が未記録のメモを未紐づけの利用者に読ませない（null同士を一致させない）／読めないときnoteキー自体が無く、空のメモと同じ形に見える／代理入力者は本人の空でないメモを書き換えられない／メモが空の行も監査では同じ伏せ字 |
 | `daily-records.integration.test.ts` | `server/src/__tests__/integration/` | 日次の作業記録の実Postgres統合テスト。**DB制約**: CHECK（15分刻み・長さ31日・メモ4000字）・**排他制約（同じ担当者の枠は重ならない。btree_gist。接するだけ・他の担当者・日またぎと翌日の枠）**・部分unique（計画外作業タスクは案件に1つ／1担当者1ユーザー）・案件削除で未分類へ・マイグレーション先頭の重複検出。**計画外作業の受け皿**: 子のある案件はタスク＋行、子の無い案件は案件そのもの、2回呼んでも1つ、**別の担当者が同時に呼んでもタスクは1つ**。**再集計**: 計画比の按分・冪等（2回目は差分0で監査も増えない）・予定と未分類は数えない・枠が0件へ戻ると日次が書いた月のキーだけ消す・計画外行の作成と後片付け（行は消えタスクは残る）・計画が入ると実績が移る・月またぎ・全社設定で換算が変わる。**反証**: 所有していない月の手入力は消さない／締め済み月は書かない／他の担当者に波及しない。**ルート**: partner・viewerも自分の枠は書ける／他人の枠は403／代理入力の印と入力者名／メモの読み書き規則（本人が書き換えると代理入力者は読めず書けない）／**管理者のGET・書込み応答・監査証跡・監査APIにメモ本文が出ない**／担当者の付け替え・タスク指定は400／重なりは409（同時の作成も1つだけ通る）／楽観ロック412／締め済み月（片側だけ含む移動・日またぎを含む）は400／期間63日は400／応答に再集計の差分／**同じ担当者×月への同時書込みで実績が最終状態と一致**。**既存の書込み経路**: 日次管理の月の実績の手変更は400（同値は通す・実績つきの新規行も400・日次管理でない担当者は従来どおり）／計画の変更・削除で按分し直す／計画外の案件に計画が入ると実績が移る（監査に操作者が残る）／締め直前に未反映分を入れて凍結・解除後に反映／換算の設定変更は締め前の月だけ換算し直す。**日付の変わり目**: 今日の枠は予定のまま・日付が変わると読込（アサイン一覧・作業記録一覧）で実績へ反映・止まっていた数日分をまとめて追いつく・**同時に2つ走っても二重に書かない**・所有している月の全件収束。**既存の読み手・外部経路**: 計画外作業タスクは実績がある間は消せず子も足せない（実績が移れば消せる）／公開API v1のタスク件数に数えない／サーバーのアラートに計画外稼働が出て、金額とメモを含まず、計画が入ると消える／**JSONエクスポートにメモ本文が出ない・往復で枠と所有が戻る・締め済み月の実績が変わらない（締めた後に換算の設定を変えて検出力を持たせる）・ユーザーが消えない**／作業記録を含まない古い形式も取り込める。**レビュー指摘の回帰**: 代理入力者が本人のメモと同じ文字列を送っても403（一致の有無を応答で教えない）／メモのNUL文字は400／保存時の想定外のDBエラーでも応答にメモ本文もSQLも出ない（トリガで再現）／クライアントは systemKind を付けられず外せず、計画外作業タスクの下へ動かせない／呼び出し側の締め済み月が古くても締めた月へ書かない／1人分の再集計が失敗しても他の人の分は反映する／公開API v1 は認証の後で追いつき、未認証では追いつかない／アラート収集も追いつく。ガード（締めスキップ・本人判定・列秘匿・監査の伏せ字・締めガード・メモ規則・重なり・付け替え禁止・所有判定・担当者ロック・日次管理の月の実績拒否・各契機の再集計・反映済み日付の確認・全件収束・読込時の追いつき・削除と子追加のガード・エクスポートの列選択・所有の作り直し）は、外すと落ちることを確認済み |
 | `scheduler.test.ts` | `server/src/daily-records/__tests__/` | 読込時の追いつきとスケジューラ（DBなし）。読込用（ensureReconciledForRead）は失敗しても例外を投げず、エラーの文面をログへ渡さず、失敗が続く間は間隔を空けて再試行する。待っている間に日付が変わったら今日の分までやり直す。業務タイムゾーンの今日を基準日にする（UTCの日付とずれる時刻）・同じ日のうちは追いつきを呼ばない・日付が変わると再び呼ぶ・同時呼び出しは1回にまとまり全員が完了を待つ。**反証**: 失敗したら確かめたことにしない／app.tsからは起動しない／失敗してもプロセスを落とさずログへ残し、止める関数で止まる |
+| `message.test.ts` | `server/src/notifications/__tests__/` | プロバイダ別のリクエスト組立て（`buildProviderRequest`）と成功判定（`isSuccessStatus`）。slack（`{text}`・成功は200のみ）・google_chat（`{text}`）・discord（`{content}`・204も成功）・teams（Adaptive Card・202も成功）・chatwork（form-encoded・`X-ChatWorkToken`・`[info][title]`記法）・generic（共通モデルをそのままJSON・2xx全般）・severityごとのアイコン。**反証**: discordのcontentは2000文字で切り詰める／文面は`lines`の内容がそのまま出るだけ（金額の詳細を足さない）／設定不足（URL無し・chatworkのトークン/ルーム欠落）はErrorを投げる／`okStatuses`指定時は2xxでも一覧外は失敗扱い |
+| `sender.test.ts` | `server/src/notifications/__tests__/` | 送信コア（`sendToChannel`、fetchをモック）。200でok:true・fetchは1回／429は1回だけリトライし2回目成功でok:true。**反証**: 4xx（400）はリトライせず即失敗／5xxはリトライ1回まで（3回目は呼ばない）／プロバイダ別の成功ステータス（teamsの202＝成功、slackの202＝失敗）／fetch例外（ネットワーク断）・タイムアウトでも例外を投げずok:falseで返す／URL未設定はfetchせずok:false |
+| `events.test.ts` | `server/src/notifications/__tests__/` | イベント通知の文面。`buildMonthlyCloseMessage`（締め＝タイトル・実行者・理由・severity info／解除＝severity warning）・`buildChangeRequestDecisionMessage`（承認時はプロジェクト名・新納期）。**反証**: 却下時は「却下」タイトルで新納期を文面に出さない／行に金額フィールドがあっても文面に一切含めない |
+| `digest.test.ts` | `server/src/notifications/__tests__/` | アラートのダイジェスト文面（`buildDigestMessage`）。`minSeverity=warning`ではcritical/warningを含みinfoを除外・`info`は全件。**反証**: 絞り込み後0件ならnull（空のダイジェストを送らない）／21件以上は20行に丸めて「…ほかN件」を付け、タイトルの件数は総数のまま |

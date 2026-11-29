@@ -1,8 +1,19 @@
-# 過去の問題事例: ドメインロジック・設計
+---
+type: document
+title: "過去の問題事例: ドメインロジック・設計"
+description: "年度月変換・EVMのPVスケール・デモデータの妥当性・shared→features依存の回避・索引構築の計算量など、ドメインロジックと設計で実際に踏んだ問題と対策の事例表。"
+tags: [reference, patterns, pitfalls, domain-logic, evm, architecture]
+status: stable
+sources:
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
+---
 
 > [`docs/development-patterns.md`](../../development-patterns.md) から分割した詳細リファレンス。常時ロードされないため、必要なときにこのファイルを直接Readする。
 
 新しい事例は表の末尾へ追記する（問題｜原因｜対策）。分野が合わなければ他の`pitfalls-*.md`へ。
+
+## 事例一覧
 
 | 問題 | 原因 | 対策 |
 | ---- | ---- | ---- |

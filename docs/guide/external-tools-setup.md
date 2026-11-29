@@ -3,10 +3,12 @@ type: document
 title: 外部ツール接続のセットアップ（無料アカウントで試す）
 description: Backlog/Asana/Jira/GitHubの無料プランでAPI起票を試すための、アカウント作成・トークン発行・必要IDの取得手順。
 tags: [guide, integration, setup, api]
-status: active
+status: stable
 sources:
-  - 各ツールの公式ドキュメント（2026-08-20時点で確認）
-  - 実装コード
+  - resource: "各ツールの公式ドキュメント（2026-08-20時点で確認）"
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+    title: "server/package.json（verify:external-tool）・server/src/scripts/verify-external-tool.ts・server/src/external-tools/・src/features/admin/pages/ExternalToolsPage.tsx"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
 ---
 
 ## この文書について
@@ -34,7 +36,7 @@ sources:
 - **専用のテスト用プロジェクト／リポジトリを作ってください**。API起票は実際に課題を作成し、
   工程名のカテゴリー・セクションも（無ければ）作成します。本番の場所では試さないでください
 - トークンは**必要最小限の権限**で発行し、**有効期限**を設定してください
-- トークンをコミットしないでください。設定は画面（システム設定 →「外部ツール接続」）から
+- トークンをコミットしないでください。設定は画面（管理画面 →「外部ツール接続」。admin限定）から
   登録すれば暗号化して保存され、以降は画面にも表示されません
 
 ---
@@ -184,7 +186,7 @@ EXT_TOOL=github EXT_TOKEN='github_pat_xxx' \
 - `EXT_CREATE=1` を付けたときだけ実際に課題が作られます。作られた課題は削除して構いません
 - `EXT_TARGET` を省略すると、選択肢の一覧だけが表示されます（IDを調べる用途）
 
-検証が通ったら、同じ値を画面（システム設定 →「外部ツール接続」）へ登録すれば、
+検証が通ったら、同じ値を画面（管理画面 →「外部ツール接続」）へ登録すれば、
 WBS画面の「API起票」から使えるようになります。
 
 ## うまくいかないとき

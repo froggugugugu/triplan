@@ -1,4 +1,13 @@
-# 開発パターン集
+---
+type: document
+title: "開発パターン集"
+description: "プロジェクト固有のコード規約（Zustand・AG Grid・数値精度・年度月変換・データモデル変更・E2E）と、落とし穴リファレンスへの索引。"
+tags: [index, developer, conventions, pitfalls]
+status: stable
+sources:
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
+---
 
 > **このファイルは毎セッション常時ロードされる。** 索引と要約だけを置き、非空行300行以内を保つ。
 > 機能の経緯・設計判断・フィールド仕様などの詳細は `docs/reference/` 配下へ書き、ここからは1行で参照する。
@@ -37,14 +46,16 @@ deleteProject: (id) => {
 }
 ```
 
-### 1.3 永続化アーキテクチャ（persist vs jsonStorage 混在）
+### 1.3 永続化アーキテクチャ（persist と DataAdapter）
 
 本プロジェクトでは2つの永続化パターンが併存する:
 
-| パターン | 対象ストア | ストレージキー | 特徴 |
+| パターン | 対象ストア | 保存先 | 特徴 |
 |---------|-----------|---------------|------|
-| Zustand `persist` + `createJSONStorage` | app-store（テーマ・年度等のUI状態） | `resource-manager-app` | 自動永続化 |
-| 手動 `jsonStorage.load()` / `.save()` | projects, members, assignment, efforts, schedule, team, tech-tags 等 | `resource-manager-data`（単一キー） | アクション内で明示的に呼び出し |
+| Zustand `persist` + `createJSONStorage` | app-store（テーマ・年度等のUI状態） | localStorageの`resource-manager-app` | 自動永続化 |
+| `getDataAdapter()` 経由の楽観的更新 | 業務データの全ストア（projects, members, assignment, budget 等） | localモード=localStorageの`resource-manager-data`（単一キー）／postgresモード=APIサーバー | アクション内で明示的に呼び出し、失敗時はロールバック |
+
+業務データのストアは`jsonStorage`を直接呼ばない（`LocalJsonAdapter`の内側だけが使う）。
 
 ```typescript
 // パターンA: persist ミドルウェア（app-store）
@@ -55,17 +66,28 @@ export const useAppStore = create<AppState>()(
   ),
 )
 
-// パターンB: jsonStorage（その他の業務データストア）
-export const useProjectsStore = create<ProjectsState>((set, get) => ({
-  projects: jsonStorage.load().projects ?? [],
-  addProject: (project) => {
-    set((s) => ({ projects: [...s.projects, project] }))
-    jsonStorage.save(get())
+// パターンB: DataAdapter（業務データストア。companies-store の要旨）
+export const useCompaniesStore = create<CompaniesState>((set, get) => ({
+  companies: [],
+  loadCompanies: () => {
+    getDataAdapter().list('companies').then((companies) => set({ companies }))
+  },
+  addCompany: (name) => {
+    const id = crypto.randomUUID()                      // idはクライアントで生成
+    set((s) => ({ companies: [...s.companies, { id, name /* ... */ }] }))  // 即時反映
+    getDataAdapter()
+      .create('companies', { name /* ... */ }, { id })  // 確定後もidは変わらない
+      .then((created) => set((s) => ({ companies: s.companies.map((c) => (c.id === id ? created : c)) })))
+      .catch((error) => {
+        set((s) => ({ companies: s.companies.filter((c) => c.id !== id) }))  // ロールバック
+        notifyPersistenceFailure('追加', error)
+      })
   },
 }))
 ```
 
-新規ストア追加時は、データの性質に応じてパターンを選択すること。
+新規ストア追加時は、データの性質に応じてパターンを選択すること。業務データならパターンBとし、
+`EntityMap`（`src/infrastructure/adapters/entity-registry.ts`）への登録とサーバー側ルートをセットで足す。
 
 ### 1.4 マイグレーション
 
@@ -87,7 +109,7 @@ persist(
 )
 ```
 
-`jsonStorage` を使うストアの場合は `json-storage.ts` 内のロード処理でデフォルト値を設定する。
+業務データ（DataAdapter経由）は、スキーマを`optional`で拡張し、利用箇所で`?? 既定値`する（§5）。
 
 ---
 
@@ -208,12 +230,12 @@ newField: z.array(NewSchema).optional()
 newField: z.array(NewSchema)
 ```
 
-### json-storage.ts のマイグレーション
+### 既存データの読み込み（フォールバック）
 
-`jsonStorage` パターンのストアでは、`load()` 時にデフォルト値を設定する:
+`jsonStorage.load()`は`DatabaseSchema.parse`に失敗すると**空のデータベースを返す**（既存データが見えなくなる）。
+追加フィールドは必ず`optional`にし、読む側でフォールバックする:
 
 ```typescript
-const data = jsonStorage.load()
 const newItems = data.newField ?? []  // undefinedの場合のフォールバック
 ```
 

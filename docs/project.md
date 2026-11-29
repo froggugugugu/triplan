@@ -1,4 +1,13 @@
-# プロジェクト情報
+---
+type: document
+title: "プロジェクト情報"
+description: "プロジェクトの概要・コマンド・技術スタックと、ルート・Zustandストア・機能別リファレンスの索引。"
+tags: [index, developer, commands, tech-stack, routing, stores]
+status: stable
+sources:
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
+---
 
 > **このファイルは毎セッション常時ロードされる。** 索引と要約だけを置き、非空行300行以内を保つ。
 > 機能の経緯・設計判断・フィールド仕様などの詳細は `docs/reference/` 配下へ書き、ここからは1行で参照する。
@@ -40,7 +49,6 @@ npm run e2e:ui           # Playwright E2E（UIモード）
 npm run e2e:postgres     # postgresモードのブラウザE2E（Docker必須）
 npm run dev:postgres     # postgresモードをワンコマンド起動（Docker起動→migrate→admin作成→API+クライアント）
 npm run depcruise        # 依存方向チェック（dependency-cruiser）
-node scripts/public-release/export.mjs --out ~/Development/triplan   # 公開リポジトリ（triplan）向けエクスポート（非公開資料の除外・ブランド置換・運用ファイルの重ね合わせ・残留チェック）
 npm run depcruise:report # 依存グラフSVG出力
 npm run preview          # 本番ビルドのローカルプレビュー
 ```
@@ -59,6 +67,7 @@ npm --prefix server run db:migrate       # DB マイグレーション実行
 npm --prefix server run db:studio        # Drizzle Studio（UIブラウザ）
 npm --prefix server run db:seed-admin    # admin ユーザー作成
 npm --prefix server run db:migrate-from-json  # localStorage→PostgreSQL 移行
+npm --prefix server run verify:external-tool  # 外部ツール接続の実アカウント検証CLI（DB・サーバー起動不要）
 ```
 
 Node.js 22以上・npm 11以上が必要（2026-08-22にNode 20から引き上げ。依存パッケージが`node>=22`を要求し、`package-lock.json`はnpm 11で生成されているためNode 22同梱のnpm 10では`npm ci`が失敗する）
@@ -98,7 +107,7 @@ Node.js 22以上・npm 11以上が必要（2026-08-22にNode 20から引き上�
 | バリデーション | Zod 4.6                               |
 | テスト       | Vitest 5, Testcontainers PostgreSQL    |
 | 開発ツール   | tsx 4.23, drizzle-kit 0.31             |
-| 圧縮         | @fastify/compress 9.2（全レスポンス、閾値1KB、br/gzip/deflate） |
+| 圧縮         | @fastify/compress 9.3（全レスポンス、閾値1KB、br/gzip/deflate） |
 | コード品質   | Biome 2.6, dependency-cruiser 17       |
 
 ## ルーティング
@@ -137,6 +146,7 @@ Node.js 22以上・npm 11以上が必要（2026-08-22にNode 20から引き上�
 | `/admin/wbs-templates` | WbsTemplatesPage | WBSテンプレート管理 |
 | `/admin/document-templates` | DocumentTemplatesPage | ドキュメントテンプレート管理（IPA準拠33件を初回シード） |
 | `/admin/users` | UserManagementPage | ユーザー管理（admin限定・postgresモードのみ） |
+| `/admin/sso-settings` | SsoSettingsPage | SSOプロバイダの接続情報の登録（admin限定・postgresモードのみ。認可コードフローは未実装） |
 | `/admin/notifications` | NotificationSettingsPage | 通知チャンネル設定（admin限定・postgresモードのみ） |
 | `/admin/api-keys` | ApiKeysPage | 公開API v1のキー管理（admin限定・postgresモードのみ） |
 | `/admin/audit-logs` | AuditLogsPage | 監査証跡の閲覧・保持管理（admin限定・postgresモードのみ） |
@@ -144,7 +154,7 @@ Node.js 22以上・npm 11以上が必要（2026-08-22にNode 20から引き上�
 
 - `?projectId=xxx`で初期選択できる画面: `/project-summary`・`/estimates`・`/wbs`・`/schedule`・`/assignment`
 - 上の5画面は**ワークスペース**（共通バー`ProjectWorkspaceBar`のタブ）。選んだプロジェクトは`useProjectSelection`で
-  5画面に引き継ぐ。サイドバーには「ワークスペース」1項目だけを置く（構成は routing.md 末尾）
+  5画面に引き継ぐ。サイドバーには「ワークスペース」1項目だけを置く（構成は [routing.md](reference/project/routing.md) 末尾）
 - `/admin/*`は業務画面（`Layout`）の**外側**に置く別レイアウト（`AdminLayout`）。メニューの出し分けと
   ページ側ガード（`AdminAccessGuard`）を必ずセットで置く
 - 旧URL（`/companies`・`/tech-tags`・`/wbs-templates`・`/document-templates`）は`/admin/...`へ転送
@@ -198,15 +208,16 @@ Node.js 22以上・npm 11以上が必要（2026-08-22にNode 20から引き上�
 | [reference/project/stores.md](reference/project/stores.md) | ストア一覧（アクション・ガードの詳細） |
 | [reference/project/features-evm-commerce.md](reference/project/features-evm-commerce.md) | EVM運用（「入力させないEVM」）・商流管理とアラートセンター・汎用CSVマッピング基盤・準委任の月次精算・初期設定ウィザード・ドキュメントテンプレート |
 | [reference/project/features-integration.md](reference/project/features-integration.md) | 外部実行管理ツールとの完了同期（CSV・Webhook）・API起票基盤・公開API v1・チャットツール通知 |
-| [reference/project/features-auth-governance.md](reference/project/features-auth-governance.md) | ロール・権限設計・金額情報の表示制御・業務定数の設定化とappSettings API・アカウントメニュー・個人向け導線・汎用監査証跡・楽観ロック |
-| [reference/project/persistence.md](reference/project/persistence.md) | データ永続化のデュアルバックエンド化・17ストアのDataAdapter配線・ID安定性・規模の制約 |
+| [reference/project/features-auth-governance.md](reference/project/features-auth-governance.md) | ロール・権限設計・金額情報の表示制御・業務定数の設定化とappSettings API・アカウントメニュー・個人向け導線・日次の作業記録の権限とメモの秘匿・汎用監査証跡・楽観ロック |
+| [reference/project/persistence.md](reference/project/persistence.md) | データ永続化のデュアルバックエンド化・ストアのDataAdapter配線の経緯・ID安定性・規模の制約 |
 
 ### 横断して効く要点
 
 - **永続化は2モード**: `VITE_STORAGE_MODE`（`local`｜`postgres`、既定`local`）。localモードはサーバー不要・
   認証なしの単一ユーザー動作を維持する（既存の基本機能を変えない制約）。postgresモードは`server/`のAPIへ到達する
 - **ロールは5段階の線形階層**: `admin ⊇ manager ⊇ editor ⊇ viewer ⊇ partner`。判定はロール名ではなく
-  権限（`hasPermission`）で行う。`partner`は`financials:read`を持たない
+  権限（`hasPermission`）で行う。`partner`は`financials:read`を持たない。
+  日次の作業記録だけは権限ではなく本人かどうかで決まる（代理入力は`daily-records:proxy`＝admin・manager）
 - **金額の表示制御**: `useCanViewFinancials()`で判定し、金額専用ページは`FinancialAccessGuard`でブロック。
   認可の実体はサーバー側（金額系エンティティのGETは`financials:read`必須）
 - **localモードの実用限界**: 概ね20〜30案件（3,000〜5,000タスク）。localStorageの容量上限（約5MB）による
@@ -217,5 +228,5 @@ Node.js 22以上・npm 11以上が必要（2026-08-22にNode 20から引き上�
 - localStorageモード（既定）はDBを使わない（localStorageでJSON永続化）。postgresモードは上記参照
 - ダークモード対応必須
 - パスエイリアス: `@/` → `src/`
-- E2Eテストはブラウザー: Chromium、ベースURL: `http://localhost:5173`
-- Git Hooks: pre-commitでlint-staged（Biome check）、pre-pushでlint + 型チェック + テスト + 依存方向チェック
+- E2Eテストはブラウザー: Chromium、ベースURL: `http://localhost:5173`（`E2E_PORT`で変更可。postgresモードのE2Eは`http://localhost:5373`）
+- Git Hooks: pre-commitでlint-staged（Biome check）、pre-pushでBiome check（`npm run check`）+ 型チェック（`tsc -b --noEmit`）+ テスト + 依存方向チェック

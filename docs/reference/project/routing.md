@@ -1,4 +1,13 @@
-# ルーティング詳細・管理画面・マスタCSV一括登録
+---
+type: document
+title: "ルーティング詳細・管理画面・マスタCSV一括登録"
+description: "全ルートの画面仕様・クエリパラメータ・権限と、管理画面（/admin/*）、マスタCSV一括登録、サイドバーとワークスペース・マイワークの構成をまとめる。"
+tags: [reference, project, routing, admin, sidebar]
+status: stable
+sources:
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
+---
 
 > [`docs/project.md`](../../project.md) から分割した詳細リファレンス。常時ロードされないため、必要なときにこのファイルを直接Readする。
 
@@ -33,12 +42,14 @@
 | `/admin/settings`              | SystemSettingsPage | **全社設定**（`settings:manage`）。旧サイドバーのポップオーバーで直接編集していた11項目を、基本／見積・単価／警告のしきい値／表示／セットアップのカードへ整理。金額の表示トグル（localモード）と初期設定ウィザードの再開もここ |
 | `/admin/data`                  | DataManagementPage | **データ管理**（`users:manage`＝サーバー側のexport/importと同じadmin限定）。**CSV一括登録**（メンバー／プロジェクト・タスク／アサインの移行取込＋テンプレートDL）・JSONエクスポート/インポート・スナップショット履歴 |
 | `/admin/users`                 | UserManagementPage | ユーザー管理（admin限定、postgresモードのみ） |
-| `/admin/notifications`         | NotificationSettingsPage | 通知設定（admin限定、postgresモードのみ）。チャットツール通知チャンネルの管理・テスト送信・送信ログ。システム設定メニューから遷移 |
-| `/admin/api-keys`              | ApiKeysPage      | APIキー管理（admin限定、postgresモードのみ）。公開API v1のキー発行（平文は一度だけ表示）・無効化・削除、OAS仕様書への案内。システム設定メニューから遷移 |
+| `/admin/sso-settings`          | SsoSettingsPage  | SSO設定（admin限定、postgresモードのみ）。SSOプロバイダの接続情報の登録・保存のみ（OIDC認可コードフローは未実装）。管理画面の「管理者」グループから遷移 |
+| `/admin/notifications`         | NotificationSettingsPage | 通知設定（admin限定、postgresモードのみ）。チャットツール通知チャンネルの管理・テスト送信・送信ログ。管理画面の「管理者」グループから遷移 |
+| `/admin/api-keys`              | ApiKeysPage      | APIキー管理（admin限定、postgresモードのみ）。公開API v1のキー発行（平文は一度だけ表示）・無効化・削除、OAS仕様書への案内。管理画面の「管理者」グループから遷移 |
 | `/my-work`                     | MyWorkPage       | **マイワークの入口「自分のアサイン」**（postgresモードのみ）。ログインユーザーに紐づく担当者の計画配分を、ルート案件×月へ畳んで表示する（`buildMyWorkOverview`）。上段は今月の案件別配分・上限・空き、下段は年度12ヶ月の表（合計の大きい順・月合計・上限超過は色と「超過」の文字）。案件名はプロジェクトサマリーへのリンク。金額は一切出さず、読み取り専用。上限は担当者の`capacityRatio`（未設定は1.00） |
+| `/daily-records`               | DailyRecordsPage | **作業記録**（マイワークのタブ。postgresモードのみ・金額非表示）。時間軸へ枠を並べて予定と実績を記録する。日・週・日記の3ビュー。クエリと操作は下の「作業記録」節 |
 | `/my-tasks`                    | MyTasksPage      | 自分の担当（postgresモードのみ）。ログインユーザーに紐づく担当者（`User.memberId`）のアサインから、今年度に配分のあるタスクを**期日の近い順**（期日なしは末尾）で一覧する読み取り専用ページ。期日は所属工程のスケジュール終了日から導出。**金額を一切表示しない**ため協力会社（partner）の担当者にも開ける。未紐づけのユーザーには案内を表示 |
-| `/admin/audit-logs`            | AuditLogsPage    | 監査証跡（admin限定、postgresモードのみ）。業務データの変更履歴（誰がいつ何を変えたか）を対象データ・操作種別・レコードIDで絞り込んで閲覧する読み取り専用画面。システム設定メニューから遷移 |
-| `/admin/external-tools`        | ExternalToolsPage | 外部ツール接続（admin限定、postgresモードのみ）。API起票先（Backlog/Asana/Jira/GitHub）の接続追加・編集・削除・接続テスト・起票先設定。APIトークンは暗号化保存の書き込み専用。システム設定メニューから遷移 |
+| `/admin/audit-logs`            | AuditLogsPage    | 監査証跡（admin限定、postgresモードのみ）。業務データの変更履歴（誰がいつ何を変えたか）を対象データ・操作種別・レコードIDで絞り込んで閲覧する読み取り専用画面。管理画面の「管理者」グループから遷移 |
+| `/admin/external-tools`        | ExternalToolsPage | 外部ツール接続（admin限定、postgresモードのみ）。API起票先（Backlog/Asana/Jira/GitHub）の接続追加・編集・削除・接続テスト・起票先設定。APIトークンは暗号化保存の書き込み専用。管理画面の「管理者」グループから遷移 |
 
 ### 管理画面（`/admin/*`）
 
@@ -113,7 +124,7 @@
 たびに「プロジェクトを選択してください」へ戻っていた。
 
 ページ見出しは`PageHeader`（タイトル・説明・タイトル横の小要素・右端の操作）で揃える。
-適用済みは業務画面（`Layout`配下の主要15画面）。案件別の設定画面（`/wbs-settings`・`/schedule-settings`。
+適用済みは業務画面（`Layout`配下の17画面）。案件別の設定画面（`/wbs-settings`・`/schedule-settings`。
 `ProjectWorkspaceBar`は出さない）と`/admin/*`は未移行で、手書きの`<h1>`が残る。
 
 **マイワーク**は担当者本人の画面の総称で、プロジェクトのワークスペースと同じくサイドバーは1項目、

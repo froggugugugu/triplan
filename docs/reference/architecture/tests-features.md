@@ -1,8 +1,17 @@
-# テスト一覧: フィーチャー
+---
+type: document
+title: "テスト一覧: フィーチャー"
+description: "src/features/ 配下（utils・components・pages・api）のテストファイルごとに、配置先・検証対象・反証ケースを一覧にする。"
+tags: [reference, architecture, testing, vitest, testing-library, features]
+status: stable
+sources:
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
+---
 
 > [`docs/architecture.md`](../../architecture.md) から分割した詳細リファレンス。常時ロードされないため、必要なときにこのファイルを直接Readする。
 
-### フィーチャーテスト（各 `features/*/utils/__tests__/`, `features/*/components/__tests__/`）
+### フィーチャーテスト（各 `features/*/{utils,components,pages,api}/__tests__/`）
 
 | テストファイル                    | 配置先                                    | 対象                                           |
 | --------------------------------- | ----------------------------------------- | ---------------------------------------------- |
@@ -10,7 +19,7 @@
 | `csv-import-utils.test.ts`        | `features/actuals/utils/__tests__/`       | CSV取込コア。列推定（**反証**: 同じ列を複数役割へ割り当てない）・期間解決（範囲外の月/日null）・単位換算（設定値反映・0.01丸め）・buildImportPlan（email大小無視・氏名フォールバック・**反証**: 同名複数skip＝誤帰属防止／タスク列空で複数タスクはskip／0値は「実働ゼロの明示」としてskipしない／1.0人月超もブロックしない／日次行の合算は換算・丸めを合算後に行う（行ごと丸めとの差の反証）・per-row skipの行番号・上書き/計画外の判別・乖離集計）・締め済み月の行skip（**反証**: 他月の行は適用／日次行も月へ丸めた後に判定／closedMonths未指定は後方互換でskipしない、P1-b）（P1-a Phase 2） |
 | `csv-import-profile-utils.test.ts` | `features/actuals/utils/__tests__/`   | 取込プロファイル変換。**反証**: 役割→列名保存により列の並びが変わったファイルへ正しく再割当／列名が無い役割はmissing報告／未割当taskはenabled:false／定義外役割は無視／不正unitは人月フォールバック |
 | `monthly-actuals-utils.test.ts`   | `features/actuals/utils/__tests__/`       | 月次実績の行モデル構築（buildMonthlyActualsRows）。**反証**: 実績0の明示入力はeffectiveActual=0でzeroActual（計画値へフォールバックしない）／計画0×実績なしの行は出力しない／丸め誤差では稼働超過と誤検知しない／削除済みメンバーのアサインは行に含めない。担当者グループ行の集計・capacityRatio考慮の超過判定・計画外実績（計画0×実績あり）の行化・タスク親遡りのプロジェクトラベル・shiftMonthKey（年またぎ境界）・getDefaultTargetMonth（前月）・summarizeMonthlyActuals（P1-a） |
-| `assignment-tree-logic.test.ts`   | `features/assignment/utils/__tests__/`    | ツリー構造のロジック                           |
+| `assignment-tree-logic.test.ts`   | `features/assignment/utils/__tests__/`    | アサイン入力・表示のロジック（ファイル名と違いツリー構造は扱わない）。parseAssignmentInput（0と1ちょうどを受理・1超を拒否・全角半角混在・空白のみ・英字）・formatAssignmentValue（小数2桁）・getScheduleMonthRange（年度の12か月・4月始まり・年またぎ）・getMonthLabel・稼働超過の検出（担当者別・月別に分離、複数案件を合算、合計1.0ちょうどは超過にしない）・スケジュール短縮で隠れた月のデータ保持 |
 | `assignment-components.test.tsx`  | `features/assignment/components/__tests__/`| MemberSummaryGrid（デフォルト折りたたみ・担当者名の役割表示・保有スキルタグのホバーアイコン表示条件）を中心としたコンポーネントテスト |
 | `TeamMemberDialog.test.tsx`       | `features/team/components/__tests__/`      | 担当者登録・編集ダイアログ（単価履歴NumericInput対応・編集時のみ「スキル・成長記録」タブ表示）。「希望（本人了解済み）」タブはlocalモードとmanagerに出る。**反証**: editor（people:sensitive-read なし）・新規追加時には出ない（製品側の権限判定を緩めると落ちることを確認済み） |
 | `MemberSkillPanel.test.tsx`       | `features/team/components/__tests__/`      | スキルレベル一覧・成長タイムライン・成長ロードマップ（評価記録・目標設定・進捗算出・保有タグ0件時の案内メッセージ） |
@@ -18,14 +27,11 @@
 | `CompanyBreakdownHoverCard.test.tsx` | `features/team/components/__tests__/`   | トリガーアイコンの存在、内訳データの算出・提示ロジック（defaultOpen propで内容検証、実際のホバー操作による表示切替はE2Eに委ねる） |
 | `TeamMemberFilterBar.test.tsx`   | `features/team/components/__tests__/`      | 所属会社複数選択・内部/外部リソース単一選択の操作でコールバックが正しい値で呼ばれること |
 | `company-breakdown-utils.test.ts` | `features/team/utils/__tests__/`          | calcCompanyBreakdown（会社ごとの人数集計、companyId=nullの「未設定」独立集計、内訳合計とメンバー数の一致、削除済みcompanyId境界値） |
-| `code-generator.test.ts`         | `features/projects/utils/__tests__/`      | プロジェクトコード自動採番                     |
-| `navigation-utils.test.ts`       | `features/projects/utils/__tests__/`      | URLクエリパラメータと location.state 優先順位判定 |
 | `current-phase-utils.test.ts`    | `features/projects/utils/__tests__/`      | 現在の工程判定（複数該当時はsortOrder最小採用） |
 | `pinned-columns.test.ts` | `features/projects/utils/__tests__/` | 固定列が収まらないときに外す列の選定（1280px相当ではレベル列だけ外す・優先順）。**反証**: 優先順に無い列（ドラッグハンドル・タスク名）は外さない／非固定列は対象外。境界: 不足0では外さない・空配列 |
 | `wbs-progress-utils.test.ts`     | `features/projects/utils/__tests__/`      | WBS完了フラグからの進捗率ボットムアップ集計・「未完了のみ表示」フィルタ対象ID算出（getIncompleteVisibleIds、配下が全て完了済みのブランチは祖先ごと除外される反証含む）・**ツリー内絞り込み**（getMatchingVisibleIds。一致ノード＋祖先を残す。**反証**: 一致しない兄弟を含めない／空クエリ・空白は空集合／どこにも一致しなければ空集合（全件表示へフォールバックしない）／「未完了のみ」と積集合で併用できる） |
 | `external-task-url.test.ts`      | `features/projects/utils/__tests__/`      | 外部タスクURLの解決。4ツールのURL形式・末尾スラッシュ正規化。**反証**: 未起票（externalTaskId=null/空）をリンクにしない／backlog・jiraはbaseUrl不在ならnull（ホストを推測しない）／`javascript:`・`http:`・URL不正のbaseUrlを拒否（XSS防止）／githubの外部IDが`owner/repo#番号`形式でなければnull（CSV経路が`number`だけを誤学習した場合の誤リンク防止）／パストラバーサル・クエリ混入を含む外部IDを拒否／未知ツール（redmine・generic）はnull／**同一ツールでbaseUrlが食い違う複数接続はnull**（別スペースの同名課題へ飛ばさない）・同一値の重複は解決できる |
 | `task-sync-utils.test.ts`        | `features/projects/utils/__tests__/`      | 完了同期コア。コード抽出・日付正規化・リーフ判定・列推定（Backlog/Asana/Jira/GitHub）・buildTaskSyncPlan（**反証**: 外部ID優先が件名改変に勝つ／別sourceの外部IDは一致扱いしない／コード重複はskipしてどちらにも書き込まない／非リーフskip／同名複数skip／変化なし行は適用も学習もしない／完了日なしはtoday／Asana型=Completed At非空判定／同一タスク複数行は最終行優先／per-row skip）・buildWbsExportRows（形式別ヘッダ・直近親グループ列・配下限定・completionCriteria転記）。GitHubプリセット（**反証**: `number`列をexternalKeyに推定しない＝経路間のID分裂防止／`CLOSED`大文字が完了扱い／エクスポート形式`TASK_SYNC_EXPORT_FORMATS`にgithubを含めない） |
-| `wbs-template.test.ts`           | `features/projects/utils/__tests__/`      | WBSテンプレート適用（applyWbsTemplate）。全ノード数分addProjectが呼ばれること・トップレベル工程がlevel+1で作成されること・UT/ITa/ITb/負荷試験の孫ノード（方針/計画/実施/報告、level+2）・リーフは完了条件を持ち親ノードは持たないこと・カスタムテンプレート指定・2回適用時のコード重複なし反証 |
 | `wbs-template-editor-utils.test.ts` | `features/projects/utils/__tests__/`   | WbsTemplateTreeGrid/WbsTemplatesPageのツリー編集用純粋関数（EditorNode型）。toEditorNodes/fromEditorNodesの往復変換・id一意性・childrenキー省略・countTemplateNodes・updateEditorNode（孫ノード更新・存在しないid指定時に例外を投げず元のツリーを維持する反証）・addRootEditorNode/addChildEditorNode・removeEditorNode（子ごと削除）・isDescendantEditorNode/moveEditorNode（末尾の子として移動・自分自身/自分の子孫へのドロップは何も変更しない反証）・WBS画面と同一のキーボードショートカット体系: addSiblingAfterEditorNode（Alt+Enter同階層追加）・promoteEditorNode（Alt+←階層上げ、既にルート階層の場合は変更しない反証）・demoteEditorNode（Alt+→階層下げ、直前の兄弟が無い場合は変更しない反証・ルート直下と孫階層の両方で確認） |
 | `EstimatesPage.test.tsx`         | `features/estimates/pages/__tests__/`     | 見積ページ（実ストア＋実LocalJsonAdapter）。`?projectId=`自動選択と版一覧（幅の導出表示）・簡易FPで記録すると換算結果（70FP→87.5人日→438万円）が実localStorageへ永続化される・振り返りタブの誤差比と判定。**反証**: ラベル空では記録できない／取り消しの確認をキャンセルすれば消えない・確定すれば消える／未選択は案内カード |
 | `ProjectDialog.test.tsx`         | `features/projects/components/__tests__/` | 案件ダイアログ（担当部門選択欄の表示条件・送信値含む） |
@@ -51,7 +57,6 @@
 | `dashboard-utils.test.ts`        | `features/dashboard/utils/__tests__/`     | ダッシュボードユーティリティ（カテゴリ×レベル別スキル分布getSkillLevelDistribution・四半期レビュー未実施件数getStaleSkillReviewCount含む） |
 | `tech-tag-category.test.ts`      | `features/tech-tags/utils/__tests__/`     | TechTagCategory/SubCategoryスキーマ・ストアCRUD（実`LocalJsonAdapter`経由・idの安定性・カスケード削除含む） |
 | `tech-tags-store.test.ts`        | `stores/__tests__/`                       | tech-tags-storeのDataAdapter失敗時ロールバック（追加/更新/カテゴリ削除/サブカテゴリ削除/読み込み、`tech-tag-category.test.ts`を補完）・**楽観ロックの期待値**。本ストアは3つの更新アクションが同名`previous`で**別々の配列**を指すため取り違えが型で検出できない。**反証**: タグ/カテゴリ/サブカテゴリがそれぞれ自分自身のupdatedAtを送る（3種へ意図的に別日付を仕込み、取り違えれば必ず落ちるようにした。実際に別配列参照へ改変して落ちることを確認済み）／対象が見つからない場合に他レコードの版を掴まない（undefinedで送る） |
-| `demo-data.test.ts`              | `features/reports/data/__tests__/`        | デモデータ生成（EVM用: ルートプロジェクトへのdivisionId決定論的ローテーション割り当て・ProjectProgressEntry週次進捗率サンプル生成、所属会社（Company・Member.companyId/contractUnitPriceHistory）、システム設定（estimatedUnitPrice/defaultCoefficient/projectCoefficients/exchangeRateHistory）、部門予算一式（DivisionBudget・BudgetBreakdown・実績明細・BudgetAdjustment増減両区分）、AI利用費（AiUsageEntry・AiUsageMemberAllocation）、SaaS契約、人員計画4区分、スキル評価・成長ロードマップ目標の生成・整合性検証を含む） |
 | `schedule-schemas.test.ts`       | `features/schedule/utils/__tests__/`      | スケジュール関連Zodスキーマ                    |
 | `schedule-store.test.ts`         | `features/schedule/utils/__tests__/`      | schedule-storeのCRUD（`DataAdapter`経由・楽観的更新、idの安定性、deleteByProjectのentries/dependencies双方ロールバック含む）・依存関係 |
 | `svar-gantt-utils.test.ts`       | `features/schedule/utils/__tests__/`      | ガントチャートデータ変換ユーティリティ。進捗の描画: 0.0〜1.0→0〜100への変換・四捨五入。**反証**: 紐づくタスクが無い工程（null）は`progress`キー自体を持たない／進捗0%はキーを持つ（未紐づけと区別される） |
@@ -81,3 +86,8 @@
 | `AlertCenter.test.tsx`（追記） | `features/dashboard/components/__tests__/` | 対応する画面のあるアラート（`href`）は文面がリンクになる。**反証**: `href` の無いアラートまでリンクにしない |
 | `month-summary.test.ts` | `features/daily-records/utils/__tests__/` | 日記ビューの集計（月の初日・末日・月の移動・案件別の実績／予定・未分類の件数・日付ごとの並び・記録なしの行のまとめ）。**反証**: 月をまたぐ枠は表示中の月にかかる部分だけ数える／今日をまたぐ枠は0時より前だけが実績／土日に記録があれば「記録なし」の並びを区切る／今日・これからの日は記録が無ければ出さない／31日から月を動かしても月が飛ばない |
 | `DiaryView.test.tsx` | `features/daily-records/components/__tests__/` | 日記（`DiaryView`）と月のまとめ（`MonthSummaryCard`）。日付ごとの時刻・案件・メモ（リンク）・日またぎ・予定・代理入力の表示、日付と枠のクリック、案件別の時間・人月換算・計画。**反証**: 読めないメモは本文が届いていても出さない／記録の無い今日・これからの日・土日は出さない／未分類が無ければ行も注意書きも出さない／記録の無い月は表を出さない |
+| `sso-providers-api.test.ts` | `features/admin/api/__tests__/` | SSOプロバイダ設定のAPIクライアント。`listSsoProviders`の一覧取得・`updateSsoProvider`が`PUT /api/sso-providers/:provider`で保存する。**反証**: `clientSecret`を省略したらリクエストボディにそのフィールドを含めない |
+| `SsoSettingsPage.test.tsx` | `features/admin/pages/__tests__/` | SSO設定画面（`SsoSettingsPage`）。Azure ADとGoogle Workspaceの両カードを表示・テナントID欄はAzure ADだけ・取得失敗時のエラーメッセージ・クライアントIDを入力して保存すると`updateSsoProvider`が正しい値で呼ばれる。**反証**: クライアントシークレット未入力なら保存ペイロードに`clientSecret`を含めない |
+| `MemberProjectAssignmentGrid.test.tsx` | `features/assignment/components/__tests__/` | 担当者別のプロジェクト配分グリッド。プロジェクト行のクリックで`onProjectSelect`が該当プロジェクトIDで呼ばれる。**反証**: `onProjectSelect`未指定でも行クリックでクラッシュしない／合計行のクリックでは呼ばれない |
+| `MemberDialog.test.ts` | `features/members/components/__tests__/` | `getTodayDate`（今日の日付をYYYY-MM-DD形式で返す・1桁の月日のゼロパディング・年末の日付） |
+| `MemberDialog.test.tsx` | `features/members/components/__tests__/` | 担当者ダイアログ（`MemberDialog`）の開始日・終了日。新規作成時は開始日が今日・終了日が空／編集時は既存の開始日・終了日を表示し、`startDate`がnullの既存メンバーは今日の日付になる／送信時に`startDate`/`endDate`が渡り、空文字の日付はnullとして送信される |

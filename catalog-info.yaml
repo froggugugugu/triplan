@@ -1,0 +1,35 @@
+# Backstage のカタログ定義。TechDocs は同じ階層の mkdocs.yml と docs/ から生成される。
+# 会社の Backstage へ登録する前に、owner・system・project-slug を自組織の値へ書き換えること。
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: triplan
+  title: triplan
+  description: 年度単位で「人・モノ・金」を一体で計画・可視化するリソース計画 Web アプリ
+  annotations:
+    backstage.io/techdocs-ref: dir:.
+    github.com/project-slug: froggugugugu/triplan
+  tags:
+    - react
+    - typescript
+    - fastify
+    - postgresql
+spec:
+  type: website
+  lifecycle: production
+  owner: group:default/CHANGE-ME
+  providesApis:
+    - triplan-public-api
+---
+apiVersion: backstage.io/v1alpha1
+kind: API
+metadata:
+  name: triplan-public-api
+  title: triplan 公開 API v1
+  description: 外部システム向けの読み取り API（API キー認証）。仕様の正本は server/openapi/v1.yaml
+spec:
+  type: openapi
+  lifecycle: production
+  owner: group:default/CHANGE-ME
+  definition:
+    $text: ./server/openapi/v1.yaml

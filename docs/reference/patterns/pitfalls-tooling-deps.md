@@ -1,14 +1,25 @@
-# 過去の問題事例: ツール・依存更新・ビルド
+---
+type: document
+title: "過去の問題事例: ツール・依存更新・ビルド"
+description: "Biome・npm audit／npm ci・dependabot・メジャー更新の挙動差・サーバーtscのshared検査など、ツール・依存更新・ビルドで実際に踏んだ問題と対策の事例表。"
+tags: [reference, patterns, pitfalls, tooling, dependencies, biome, npm]
+status: stable
+sources:
+  - resource: "リポジトリ実装（main・コミット 557e48d 時点）"
+generated: { by: claude-code/claude-fable-5-2, at: 2026-11-29T22:58:05Z }
+---
 
 > [`docs/development-patterns.md`](../../development-patterns.md) から分割した詳細リファレンス。常時ロードされないため、必要なときにこのファイルを直接Readする。
 
 新しい事例は表の末尾へ追記する（問題｜原因｜対策）。分野が合わなければ他の`pitfalls-*.md`へ。
 
+## 事例一覧
+
 | 問題 | 原因 | 対策 |
 | ---- | ---- | ---- |
 | `npm run check` が意図せずリポジトリ全体を整形してしまう | `package.json`の`check`スクリプトは`biome check --write .`と`.`が固定されており、`npm run check -- <対象ファイル>`のように末尾に引数を追加しても無視され、全ファイルが整形対象になる（`.claude/settings.json`等の無関係ファイルまで書き換わり、保護ファイルなら書き戻しもブロックされる） | 特定ファイルのみを対象にしたい場合は`npm run check`ではなく`./node_modules/.bin/biome check --write <対象ファイル...>`のようにbiomeバイナリを直接呼ぶ（`npx biome ...`は`@biomejs/biome`パッケージ名との不一致で解決に失敗することがあるため`node_modules/.bin/biome`を直接指定する） |
 | Biomeの`useExhaustiveDependencies`が実際には必要な依存を「不要」と誤検知する | `EvmPanel.tsx`の`seriesData`用`useMemo`が、内部で`settingsMap`/`efforts`/`estimatedUnitPrice`/`getProjectCoefficient`を参照する`calcBudgetTotal`関数（コンポーネント本体で毎回再生成される通常関数）を呼び出していたところ、Biomeはこれらの値を「コールバック本文で直接参照されていない不要な依存」と判定し、`--unsafe`修正の提案通りに除去すると、データ変更後も古い予算総額のまま再計算されないスラーレバグが生じるところだった（lintの自動修正提案を無批判に適用しない反証チェックで発覚） | 依存の実体がクロージャ関数越しである場合は、その関数自体を`useCallback`で正しい依存配列とともにメモ化し、呼び出し側の`useMemo`はその`useCallback`の戻り値（安定参照）1つだけに依存する形に書き換える。Biomeの提案する「不要な依存の削除」は必ず手動でロジックを追ってから適用すること |
-| `// biome-ignore` は直後の1行にしか効かないため、関数シグネチャが複数行に折り返されると無効化される | `migrateProjects`を`export`した結果シグネチャが80文字を超えてBiomeが3行に折り返し、`data: Record<string, any>`と戻り値型が別行になったことで、直前に置いた`biome-ignore lint/suspicious/noExplicitAny`が効かなくなり警告が2件増えた（さらに「使われていない抑制コメント」の警告も出た） | 型注釈が複数箇所に散る場合は、`type RawJsonRecord = Record<string, any>`のような**型エイリアスを1行で定義してそこに`biome-ignore`を付け**、シグネチャからは型名だけを参照する |
+| `// biome-ignore` は直後の1行にしか効かないため、関数シグネチャが複数行に折り返されると無効化される | `migrateProjects`（現在は削除）を`export`した結果シグネチャが80文字を超えてBiomeが3行に折り返し、`data: Record<string, any>`と戻り値型が別行になったことで、直前に置いた`biome-ignore lint/suspicious/noExplicitAny`が効かなくなり警告が2件増えた（さらに「使われていない抑制コメント」の警告も出た） | 型注釈が複数箇所に散る場合は、`type RawJsonRecord = Record<string, any>`のような**型エイリアスを1行で定義してそこに`biome-ignore`を付け**、シグネチャからは型名だけを参照する |
 | `npm audit`の`fixAvailable.isSemVerMajor: false`を「安全に上げられる」と読むと壊れる | CI（security-audit）のhigh 3件はすべて`react-joyride@3.0.0-7`（**RC版**）由来で、`npm audit`は`react-joyride@3.2.0`への更新を`isSemVerMajor: false`として提示していた。実際に上げるとdefault exportの廃止・`CallBackProps`型の消滅・step optionの`disableBeacon`廃止と**API破壊変更**が入り、ガイドツアー（TourProvider＋7つのステップ定義）の全面書き換えになった。RC（`3.0.0-rc`/`3.0.0-N`）から正式版への移行はsemver上のmajor差にならないため、この指標では検出できない | プレリリース版を本番依存に含めない。やむを得ず含める場合、`npm audit`の提示だけで更新を判断せず、**上げてから型チェックを通す**ところまでを1セットにする（型エラーが出たらその場で戻す判断ができる）。CIのaudit失敗を「既存だから」と放置すると、更新経路が塞がったまま脆弱性が残り続ける |
 | メジャー更新では「同じ名前のオプションが逆の意味になる」ことがあり、**型チェックを通っても壊れる** | react-joyride 3.2への移行で、型エラーを解消してもE2Eが2件落ちた。①`dismissKeyAction`/`overlayClickAction`の`'close'`は「現在のステップを閉じて**次へ進む**」で、3.0の`disableCloseOnEsc={false}`＝「ESCでツアーを閉じる」とは**逆の意味**だった（ESCを押すとindexが0→1に進み、ツアーからの離脱手段が消えていた）。②ステップ遷移の前後にスクロール・before hook・target待ちの非同期段階が入り、その最中に「次へ」を押すと`step:after`ではなく`scroll:end action=next`が飛ぶため、外部で`stepIndex`を制御していると更新が漏れてツアーが停止した | 型が通っただけで移行完了としない。**イベント駆動のライブラリはイベント列をログに出して観測する**（`onEvent`で`type/action/status/index`を出すE2Eを1本書くと、どの操作でどう遷移するかが確定する）。ライブラリが内部状態を持つなら**外部から制御しない**（uncontrolled）ほうが壊れにくい。同名オプションは意味が同じと仮定せず、更新後の型定義のdocコメントを読む |
 | `npm ci`がCIだけEBADENGINEで落ちる。**1つ固定しても次が出る** | `server/package.json`の`dependency-cruiser@18.2.0`が引く`commander@15.0.0`が`node>=22.12.0`を要求し、CIとサポート表明の**Node 20**と食い違って`npm ci`が落ちていた（ローカルはNode 24のため再現しない）。17.4.3へ下げると今度は`cookie@2.0.1`（`node>=22`）が同じ理由で落ちた。**個別固定はいたちごっこ**で、依存ツリー全体が上のNodeへ移っているサインだった | 同じ症状が2つ目のパッケージで出たら、固定を続けずに**サポート表明そのものを引き上げる**（本リポジトリは2026-08-22にNode 22以上へ移行。CI・`engines`・README・`docs/project.md`をまとめて更新）。**引き上げ後は次にnpmのメジャー差が露出する**: Node 22同梱のnpmは10系だが、開発機（Node 24）のnpm 11が生成した`package-lock.json`は依存の記録形式が異なり、npm 10の`npm ci`が`Missing ... from lock file`（EUSAGE）で落ちる。lockを生成するnpmとCIのnpmは必ず揃える（本リポジトリはCIで`npm install -g npm@11`し、`engines.npm`にも下限を明記）。切り分けは`npx npm@10 ci --dry-run`でローカル再現できる。サポートNodeを変えるのはポリシー変更なので、勝手に決めず判断を仰ぐ。開発ツールはクライアントとサーバーでバージョンを揃える（片方だけ上げない） |
