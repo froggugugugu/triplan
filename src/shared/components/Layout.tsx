@@ -1,17 +1,13 @@
 import {
   Banknote,
   BarChart3,
-  Calculator,
-  Calendar,
   CalendarCheck,
-  ClipboardList,
   FileSpreadsheet,
   FolderKanban,
   Gauge,
   LayoutGrid,
   LogOut,
   Moon,
-  Network,
   PanelLeftClose,
   Settings,
   Sun,
@@ -23,12 +19,13 @@ import {
 } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { useCallback, useEffect, useState } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { cn } from '@/lib/utils'
 import {
   GlobalSearchDialog,
   GlobalSearchTrigger,
 } from '@/shared/components/GlobalSearchDialog'
+import { isProjectWorkspacePath } from '@/shared/components/ProjectWorkspaceBar'
 import { Button } from '@/shared/components/ui/button'
 import {
   Popover,
@@ -59,13 +56,17 @@ interface NavItem {
   financial?: boolean
   /** 認証がある場合のみ表示するメニュー（localモードでは「自分」が存在しない） */
   authenticatedOnly?: boolean
+  /** 現在地の判定を`to`の一致以外で行う場合（配下に複数の画面を持つ項目） */
+  isActive?: (pathname: string) => boolean
 }
 
 /**
- * サイドバーのナビゲーション。業務の時系列に沿ってグループ化する:
- * - 先頭（見出しなし）: ダッシュボード＝毎日の入口（アラートセンター・EVM）
- * - 計画: 年度・案件開始時に上から順に整える流れ
- *   （体制 → プロジェクト → WBS → スケジュール → アサイン → 予算）
+ * サイドバーのナビゲーション。「何を見たいか」の単位でグループ化する:
+ * - 先頭（見出しなし）: 毎日・毎週の入口（ダッシュボード／ポートフォリオ／自分の担当）
+ * - プロジェクト: 一覧と、1プロジェクトを掘り下げるワークスペース
+ *   （サマリー・見積・WBS・スケジュール・アサインはワークスペース内のタブ。
+ *   以前は5画面がサイドバーに並び、移動のたびにプロジェクトを選び直す必要があった）
+ * - 組織・予算: プロジェクトをまたぐ体制と金
  * - 月次: 毎月の締め業務を上から順に流す（実績入力 → 明細確認 → 帳票出力）
  */
 const navSections: { heading: string | null; items: NavItem[] }[] = [
@@ -96,7 +97,26 @@ const navSections: { heading: string | null; items: NavItem[] }[] = [
     ],
   },
   {
-    heading: '計画',
+    heading: 'プロジェクト',
+    items: [
+      {
+        to: '/projects',
+        label: 'プロジェクト一覧',
+        icon: FolderKanban,
+        tourId: 'nav-projects',
+      },
+      {
+        // 直前に作業していたプロジェクトのサマリーから入る
+        to: '/project-summary',
+        label: 'ワークスペース',
+        icon: Gauge,
+        tourId: 'nav-workspace',
+        isActive: isProjectWorkspacePath,
+      },
+    ],
+  },
+  {
+    heading: '組織・予算',
     items: [
       { to: '/team', label: 'チーム', icon: Users, tourId: 'nav-team' },
       {
@@ -105,39 +125,6 @@ const navSections: { heading: string | null; items: NavItem[] }[] = [
         label: '組織設計の試算',
         icon: Workflow,
         tourId: 'nav-org-design',
-      },
-      {
-        to: '/projects',
-        label: 'プロジェクト',
-        icon: FolderKanban,
-        tourId: 'nav-projects',
-      },
-      {
-        to: '/project-summary',
-        label: 'プロジェクトサマリー',
-        icon: Gauge,
-        tourId: 'nav-project-summary',
-      },
-      {
-        // 見積はWBSより前の作業（引合・提案）のためWBSの手前に置く
-        to: '/estimates',
-        label: '見積',
-        icon: Calculator,
-        tourId: 'nav-estimates',
-        financial: true,
-      },
-      { to: '/wbs', label: 'WBS', icon: Network, tourId: 'nav-wbs' },
-      {
-        to: '/schedule',
-        label: 'スケジュール',
-        icon: Calendar,
-        tourId: 'nav-schedule',
-      },
-      {
-        to: '/assignment',
-        label: 'アサイン',
-        icon: ClipboardList,
-        tourId: 'nav-assignment',
       },
       {
         to: '/budget',
@@ -181,6 +168,7 @@ const themeOptions: { value: Theme; icon: typeof Sun; label: string }[] = [
 
 export function Layout({ children, sidebarExtra }: LayoutProps) {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const theme = useAppStore((state) => state.theme)
   const setTheme = useAppStore((state) => state.setTheme)
   const isSidebarCollapsed = useAppStore((state) => state.isSidebarCollapsed)
@@ -246,7 +234,7 @@ export function Layout({ children, sidebarExtra }: LayoutProps) {
         data-tour="sidebar"
         className={cn(
           'flex h-full flex-col border-r border-border bg-card transition-[width] duration-200',
-          isSidebarCollapsed ? 'w-[60px]' : 'w-[180px]',
+          isSidebarCollapsed ? 'w-[60px]' : 'w-[200px]',
         )}
       >
         {/* Logo / Title + Collapse toggle */}
@@ -303,17 +291,17 @@ export function Layout({ children, sidebarExtra }: LayoutProps) {
                         {section.heading}
                       </p>
                     ))}
-                  {items.map(({ to, label, icon: Icon, tourId }) => (
+                  {items.map(({ to, label, icon: Icon, tourId, isActive }) => (
                     <NavLink
                       key={to}
                       to={to}
                       data-tour={tourId}
                       title={isSidebarCollapsed ? label : undefined}
-                      className={({ isActive }) =>
+                      className={({ isActive: isRouteActive }) =>
                         cn(
                           'flex items-center rounded-md transition-colors',
                           // 現在地はホバー（accent）と区別できるprimary系で示す
-                          isActive
+                          (isActive ? isActive(pathname) : isRouteActive)
                             ? 'bg-primary/10 text-primary'
                             : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
                           isSidebarCollapsed

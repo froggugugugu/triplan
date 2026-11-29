@@ -1,6 +1,7 @@
 import { FileSpreadsheet } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { CsvMappingExportDialog } from '@/shared/components/CsvMappingExportDialog'
+import { PageHeader } from '@/shared/components/PageHeader'
 import { Button } from '@/shared/components/ui/button'
 import {
   Card,
@@ -167,46 +168,50 @@ export function StatementsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold">月次明細</h1>
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="space-y-1">
-            <Label htmlFor="statement-month" className="text-xs">
-              対象月
-            </Label>
-            <select
-              id="statement-month"
-              className="h-9 rounded border border-border bg-background px-2 text-sm"
-              value={effectiveMonth}
-              onChange={(e) => setMonth(e.target.value)}
-            >
-              {monthKeys.map((key) => (
-                <option key={key} value={key}>
-                  {key}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant={useActual ? 'outline' : 'default'}
-              onClick={() => setUseActual(false)}
-            >
-              計画
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant={useActual ? 'default' : 'outline'}
-              onClick={() => setUseActual(true)}
-            >
-              実績
-            </Button>
-          </div>
-        </div>
-      </div>
+      <PageHeader
+        title="月次明細"
+        actions={
+          <>
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="space-y-1">
+                <Label htmlFor="statement-month" className="text-xs">
+                  対象月
+                </Label>
+                <select
+                  id="statement-month"
+                  className="h-9 rounded border border-border bg-background px-2 text-sm"
+                  value={effectiveMonth}
+                  onChange={(e) => setMonth(e.target.value)}
+                >
+                  {monthKeys.map((key) => (
+                    <option key={key} value={key}>
+                      {key}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={useActual ? 'outline' : 'default'}
+                  onClick={() => setUseActual(false)}
+                >
+                  計画
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={useActual ? 'default' : 'outline'}
+                  onClick={() => setUseActual(true)}
+                >
+                  実績
+                </Button>
+              </div>
+            </div>
+          </>
+        }
+      />
       <p className="text-sm text-muted-foreground">
         実績はアサイン画面の例外入力を優先し、未入力の月は計画どおりとして扱います
       </p>

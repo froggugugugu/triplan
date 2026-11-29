@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { openWorkspaceTab } from './helpers/workspace'
 
 // ─── Seed Data Constants ───────────────────────────────────────────────────────
 
@@ -163,18 +164,25 @@ test.describe('Cross-feature Navigation', () => {
       page.getByRole('heading', { name: 'ダッシュボード' }),
     ).toBeVisible({ timeout: 10000 })
 
-    // Navigate to each page via sidebar links and verify heading
-    const pages = [
-      { href: '/team', heading: 'チーム', level: undefined },
-      { href: '/projects', heading: 'プロジェクト', level: undefined },
-      { href: '/wbs', heading: 'WBS', level: undefined },
-      { href: '/schedule', heading: 'スケジュール', level: undefined },
-      { href: '/assignment', heading: 'アサイン', level: 1 }, // Use level 1 to avoid matching h2
-      { href: '/dashboard', heading: 'ダッシュボード', level: undefined },
+    // サイドバーの項目と、ワークスペース内のタブの両方で遷移できること
+    const pages: {
+      href: string
+      heading: string
+      level?: number
+      tab?: 'WBS' | 'スケジュール' | 'アサイン'
+    }[] = [
+      { href: '/team', heading: 'チーム' },
+      { href: '/projects', heading: 'プロジェクト' },
+      // プロジェクト単位の画面はワークスペースのタブから入る
+      { href: '/wbs', heading: 'WBS', tab: 'WBS' },
+      { href: '/schedule', heading: 'スケジュール', tab: 'スケジュール' },
+      { href: '/assignment', heading: 'アサイン', level: 1, tab: 'アサイン' }, // h2と区別
+      { href: '/dashboard', heading: 'ダッシュボード' },
     ]
 
-    for (const { href, heading, level } of pages) {
-      await page.click(`a[href="${href}"]`)
+    for (const { href, heading, level, tab } of pages) {
+      if (tab) await openWorkspaceTab(page, tab)
+      else await page.click(`a[href="${href}"]`)
       const headingLocator = level
         ? page.getByRole('heading', { name: heading, exact: true, level })
         : page.getByRole('heading', { name: heading })
@@ -183,6 +191,11 @@ test.describe('Cross-feature Navigation', () => {
       })
       expect(page.url()).toContain(href)
     }
+
+    // 反証: プロジェクト単位の画面はサイドバーに並べない（ワークスペースへ集約）
+    await expect(
+      page.locator('[data-tour="sidebar"] a[href="/wbs"]'),
+    ).toHaveCount(0)
   })
 
   test('ダッシュボードとチーム管理でデータが共有される', async ({ page }) => {

@@ -84,7 +84,8 @@ describe('ProjectSummaryPage', () => {
   beforeEach(() => {
     localStorage.clear()
     seedDatabase()
-    useAppStore.setState({ showFinancials: true })
+    // 作業中のプロジェクトは画面間で共有されるため、テスト間で持ち越さない
+    useAppStore.setState({ showFinancials: true, currentProjectId: '' })
   })
 
   afterEach(() => {

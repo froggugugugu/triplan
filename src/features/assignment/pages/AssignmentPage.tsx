@@ -1,6 +1,8 @@
 import { Camera } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { InfoTip } from '@/shared/components/InfoTip'
+import { PageHeader } from '@/shared/components/PageHeader'
+import { ProjectWorkspaceBar } from '@/shared/components/ProjectWorkspaceBar'
 import { Button } from '@/shared/components/ui/button'
 import {
   Card,
@@ -8,9 +10,8 @@ import {
   CardHeader,
   CardTitle,
 } from '@/shared/components/ui/card'
-import { Combobox } from '@/shared/components/ui/combobox'
+import { useProjectSelection } from '@/shared/hooks/use-project-selection'
 import { computeEffortDisplayValues } from '@/shared/utils/effort-utils'
-import { resolveInitialProjectId } from '@/shared/utils/navigation-utils'
 import {
   useActualsStore,
   useAppStore,
@@ -34,8 +35,6 @@ import {
 } from '../utils/assignment-utils'
 
 export function AssignmentPage() {
-  const location = useLocation()
-  const [searchParams] = useSearchParams()
   const fiscalYear = useAppStore((s) => s.fiscalYear)
   const fiscalYearStartMonth = useAppStore((s) => s.fiscalYearStartMonth)
   const projects = useProjectsStore((s) => s.projects)
@@ -60,22 +59,9 @@ export function AssignmentPage() {
     [projects],
   )
 
-  // クエリパラメータ（?projectId=xxx）を優先し、location.stateへフォールバックする
-  // （NFR-004: WBS/スケジュール/アサインの3画面で優先順位を統一。
-  // アサイン画面は従来location.stateの受け皿を持たなかったため今回新規対応）。
-  // projects storeはjsonStorageからloadProjects()で非同期的（useEffect経由）に読み込まれるため、
-  // マウント時点のuseState初期化子ではtopLevelProjectsが常に空でバリデーションに失敗する
-  // （URL直接アクセス時に初期選択されない不具合の原因）。そのため候補IDだけをここで一度確定し、
-  // 実際の選択反映はprojectsストアのロード完了を待つ下記useEffectで行う
-  const [initialProjectIdCandidate] = useState(() =>
-    resolveInitialProjectId(
-      searchParams.get('projectId'),
-      (location.state as { selectedProjectId?: string } | null)
-        ?.selectedProjectId ?? null,
-      () => true,
-    ),
-  )
-  const [selectedProjectId, setSelectedProjectId] = useState('')
+  // 作業中のプロジェクトは5画面で共有する（クエリ → location.state → 直前の選択の順）
+  const [selectedProjectId, setSelectedProjectId] =
+    useProjectSelection(topLevelProjects)
   // 実績モード（非公開の設計文書）。既定は計画の表示・編集
   const [showActual, setShowActual] = useState(false)
   const [snapshotDialogOpen, setSnapshotDialogOpen] = useState(false)
@@ -108,9 +94,12 @@ export function AssignmentPage() {
 
   //  FR-008: MemberProjectAssignmentGridのプロジェクト行クリック
   // →画面上部のプロジェクトセレクタと連動して選択状態を切り替える（双方向連携）
-  const handleProjectSelect = useCallback((projectId: string) => {
-    setSelectedProjectId(projectId)
-  }, [])
+  const handleProjectSelect = useCallback(
+    (projectId: string) => {
+      setSelectedProjectId(projectId)
+    },
+    [setSelectedProjectId],
+  )
 
   useEffect(() => {
     loadProjects()
@@ -131,18 +120,6 @@ export function AssignmentPage() {
     loadTeam,
     loadActualsData,
   ])
-
-  // projectsストアのロード完了後、クエリパラメータ/location.state由来の初期選択候補を
-  // 一度だけ反映する（topLevelProjectsに実在する場合のみ）
-  useEffect(() => {
-    if (
-      !selectedProjectId &&
-      initialProjectIdCandidate &&
-      topLevelProjects.some((p) => p.id === initialProjectIdCandidate)
-    ) {
-      setSelectedProjectId(initialProjectIdCandidate)
-    }
-  }, [topLevelProjects, selectedProjectId, initialProjectIdCandidate])
 
   // Collect all descendant project IDs for the selected project
   const selectedProjectDescendantIds = useMemo(() => {
@@ -277,20 +254,29 @@ export function AssignmentPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold">アサイン</h1>
-          <p className="text-sm text-muted-foreground">
-            プロジェクトごとのタスク別担当者アサインと月次配分（人月）を管理します。1担当者あたりのアサイン上限は1.00人月/月です。
-          </p>
-        </div>
-        <span className="text-sm text-muted-foreground">
-          {fiscalYear}年度（{fiscalYear}年{fiscalYearStartMonth}月〜
-          {fiscalYearStartMonth === 1 ? fiscalYear : fiscalYear + 1}年
-          {fiscalYearStartMonth === 1 ? 12 : fiscalYearStartMonth - 1}
-          月）
-        </span>
-      </div>
+      <ProjectWorkspaceBar
+        projects={topLevelProjects}
+        selectedProjectId={selectedProjectId}
+        onProjectChange={setSelectedProjectId}
+        selectorTourId="assignment-project-selector"
+      />
+      <PageHeader
+        title="アサイン"
+        description="タスク別の担当者アサインと月次配分（人月）を管理します。"
+        titleAddon={
+          <InfoTip label="配分の上限について">
+            1担当者あたりのアサイン上限は1.00人月/月です。
+          </InfoTip>
+        }
+        actions={
+          <span className="text-sm text-muted-foreground">
+            {fiscalYear}年度（{fiscalYear}年{fiscalYearStartMonth}月〜
+            {fiscalYearStartMonth === 1 ? fiscalYear : fiscalYear + 1}年
+            {fiscalYearStartMonth === 1 ? 12 : fiscalYearStartMonth - 1}
+            月）
+          </span>
+        }
+      />
 
       {/* Member summary (cross-project, full fiscal year) */}
       <div data-tour="assignment-member-summary">
@@ -320,25 +306,6 @@ export function AssignmentPage() {
           />
         </div>
       )}
-
-      {/* Project selector */}
-      <div
-        data-tour="assignment-project-selector"
-        className="flex items-center gap-4"
-      >
-        <span className="text-sm font-medium">対象プロジェクト</span>
-        <Combobox
-          value={selectedProjectId}
-          onValueChange={setSelectedProjectId}
-          options={topLevelProjects.map((p) => ({
-            value: p.id,
-            label: `${p.code} - ${p.name}（${p.confidence ?? '未設定'}）`,
-          }))}
-          placeholder="プロジェクトを選択してください"
-          searchPlaceholder="プロジェクトを検索..."
-          className="w-[480px]"
-        />
-      </div>
 
       {/* Assignment grid */}
       {!selectedProjectId && (

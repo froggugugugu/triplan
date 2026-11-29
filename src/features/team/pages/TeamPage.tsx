@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NameInputDialog } from '@/shared/components/NameInputDialog'
+import { PageHeader } from '@/shared/components/PageHeader'
 import { Button } from '@/shared/components/ui/button'
 import {
   Dialog,
@@ -354,28 +355,32 @@ export function TeamPage() {
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">チーム</h1>
-        <div className="flex items-center gap-3">
-          <select
-            aria-label="表示する年度"
-            data-tour="team-fiscal-year"
-            className="rounded border border-border bg-background px-2 py-1.5 text-sm"
-            value={selectedFiscalYear}
-            onChange={(e) => setSelectedFiscalYear(Number(e.target.value))}
-          >
-            {fyOptions.map((y) => (
-              <option key={y} value={y}>
-                {y}年度
-              </option>
-            ))}
-          </select>
-          <Button data-tour="team-add-division" onClick={handleAddDivision}>
-            <Plus className="h-4 w-4" />
-            {l1}追加
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        title="チーム"
+        actions={
+          <>
+            <div className="flex items-center gap-3">
+              <select
+                aria-label="表示する年度"
+                data-tour="team-fiscal-year"
+                className="rounded border border-border bg-background px-2 py-1.5 text-sm"
+                value={selectedFiscalYear}
+                onChange={(e) => setSelectedFiscalYear(Number(e.target.value))}
+              >
+                {fyOptions.map((y) => (
+                  <option key={y} value={y}>
+                    {y}年度
+                  </option>
+                ))}
+              </select>
+              <Button data-tour="team-add-division" onClick={handleAddDivision}>
+                <Plus className="h-4 w-4" />
+                {l1}追加
+              </Button>
+            </div>
+          </>
+        }
+      />
 
       {/* Filters */}
       <TeamMemberFilterBar

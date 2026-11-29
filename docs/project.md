@@ -141,6 +141,8 @@ Node.js 22以上・npm 11以上が必要（2026-08-22にNode 20から引き上�
 | `/admin/external-tools` | ExternalToolsPage | 外部ツール接続（admin限定・postgresモードのみ） |
 
 - `?projectId=xxx`で初期選択できる画面: `/project-summary`・`/estimates`・`/wbs`・`/schedule`・`/assignment`
+- 上の5画面は**ワークスペース**（共通バー`ProjectWorkspaceBar`のタブ）。選んだプロジェクトは`useProjectSelection`で
+  5画面に引き継ぐ。サイドバーには「ワークスペース」1項目だけを置く（構成は routing.md 末尾）
 - `/admin/*`は業務画面（`Layout`）の**外側**に置く別レイアウト（`AdminLayout`）。メニューの出し分けと
   ページ側ガード（`AdminAccessGuard`）を必ずセットで置く
 - 旧URL（`/companies`・`/tech-tags`・`/wbs-templates`・`/document-templates`）は`/admin/...`へ転送
@@ -152,7 +154,7 @@ Node.js 22以上・npm 11以上が必要（2026-08-22にNode 20から引き上�
 
 | ストア | 責務 |
 | ------ | ---- |
-| `app-store` | 年度・テーマ・フォントサイズ・金額表示トグル・初期設定ウィザード状態（persist） |
+| `app-store` | 年度・テーマ・フォントサイズ・金額表示トグル・初期設定ウィザード状態・作業中のプロジェクト（persist） |
 | `projects-store` | 案件CRUD・ツリー構造・コード自動採番 |
 | `members-store` | 担当者CRUD・役割マスタ抽出・各種セレクタ |
 | `team-store` | 部門・課CRUD |

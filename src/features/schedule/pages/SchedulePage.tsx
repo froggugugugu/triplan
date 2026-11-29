@@ -1,11 +1,13 @@
 import { Settings } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { InfoTip } from '@/shared/components/InfoTip'
+import { PageHeader } from '@/shared/components/PageHeader'
+import { ProjectWorkspaceBar } from '@/shared/components/ProjectWorkspaceBar'
 import { Button } from '@/shared/components/ui/button'
-import { Combobox } from '@/shared/components/ui/combobox'
+import { useProjectSelection } from '@/shared/hooks/use-project-selection'
 import type { DependencyType } from '@/shared/types/schedule'
 import { createDefaultPhaseSettings } from '@/shared/types/schedule'
-import { resolveInitialProjectId } from '@/shared/utils/navigation-utils'
 import { calcPhaseProgress } from '@/shared/utils/task-phase-utils'
 import {
   useEffortsStore,
@@ -18,8 +20,6 @@ import { ScheduleGantt } from '../components/ScheduleGantt'
 
 export function SchedulePage() {
   const navigate = useNavigate()
-  const location = useLocation()
-  const [searchParams] = useSearchParams()
   const projects = useProjectsStore((s) => s.projects)
   const loadProjects = useProjectsStore((s) => s.loadProjects)
   const scheduleSettingsEntries = useScheduleSettingsStore((s) => s.entries)
@@ -43,21 +43,9 @@ export function SchedulePage() {
     [projects],
   )
 
-  // クエリパラメータ（?projectId=xxx）を優先し、location.stateへフォールバックする
-  // （NFR-004: WBS/スケジュール/アサインの3画面で優先順位を統一）。
-  // projects storeはjsonStorageからloadProjects()で非同期的（useEffect経由）に読み込まれるため、
-  // マウント時点のuseState初期化子ではtopLevelProjectsが常に空でバリデーションに失敗する
-  // （URL直接アクセス時に初期選択されない不具合の原因）。そのため候補IDだけをここで一度確定し、
-  // 実際の選択反映はprojectsストアのロード完了を待つ下記useEffectで行う
-  const [initialProjectIdCandidate] = useState(() =>
-    resolveInitialProjectId(
-      searchParams.get('projectId'),
-      (location.state as { selectedProjectId?: string } | null)
-        ?.selectedProjectId ?? null,
-      () => true,
-    ),
-  )
-  const [selectedProjectId, setSelectedProjectId] = useState('')
+  // 作業中のプロジェクトは5画面で共有する（クエリ → location.state → 直前の選択の順）
+  const [selectedProjectId, setSelectedProjectId] =
+    useProjectSelection(topLevelProjects)
 
   // Load data on mount
   useEffect(() => {
@@ -65,18 +53,6 @@ export function SchedulePage() {
     loadSchedule()
     loadEfforts()
   }, [loadProjects, loadSchedule, loadEfforts])
-
-  // projectsストアのロード完了後、クエリパラメータ/location.state由来の初期選択候補を
-  // 一度だけ反映する（topLevelProjectsに実在する場合のみ）
-  useEffect(() => {
-    if (
-      !selectedProjectId &&
-      initialProjectIdCandidate &&
-      topLevelProjects.some((p) => p.id === initialProjectIdCandidate)
-    ) {
-      setSelectedProjectId(initialProjectIdCandidate)
-    }
-  }, [topLevelProjects, selectedProjectId, initialProjectIdCandidate])
 
   // 案件別の工程設定
   const settings = useMemo(
@@ -170,44 +146,34 @@ export function SchedulePage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold">スケジュール</h1>
-          <p className="text-sm text-muted-foreground">
-            プロジェクトごとの工程スケジュールをガントチャートで管理します。
-            タイムライン上のダブルクリック、または開始日・終了日セルのダブルクリックで工程バーを新規作成できます。
-          </p>
-        </div>
-        <Button
-          data-tour="schedule-settings"
-          variant="ghost"
-          size="icon"
-          disabled={!selectedProjectId}
-          onClick={() => navigate(`/schedule-settings/${selectedProjectId}`)}
-          title="工程設定"
-        >
-          <Settings className="h-4 w-4" />
-        </Button>
-      </div>
-
-      {/* Project selector */}
-      <div
-        data-tour="schedule-project-selector"
-        className="flex items-center gap-4"
-      >
-        <span className="text-sm font-medium">対象プロジェクト</span>
-        <Combobox
-          value={selectedProjectId}
-          onValueChange={setSelectedProjectId}
-          options={topLevelProjects.map((p) => ({
-            value: p.id,
-            label: `${p.code} - ${p.name}（${p.confidence ?? '未設定'}）`,
-          }))}
-          placeholder="プロジェクトを選択してください"
-          searchPlaceholder="プロジェクトを検索..."
-          className="w-[480px]"
-        />
-      </div>
+      <ProjectWorkspaceBar
+        projects={topLevelProjects}
+        selectedProjectId={selectedProjectId}
+        onProjectChange={setSelectedProjectId}
+        selectorTourId="schedule-project-selector"
+      />
+      <PageHeader
+        title="スケジュール"
+        description="工程スケジュールをガントチャートで管理します。"
+        titleAddon={
+          <InfoTip label="工程バーの作り方">
+            タイムライン上、または開始日・終了日のセルをダブルクリックすると工程バーを作成できます。
+          </InfoTip>
+        }
+        actions={
+          <Button
+            data-tour="schedule-settings"
+            variant="outline"
+            size="sm"
+            disabled={!selectedProjectId}
+            onClick={() => navigate(`/schedule-settings/${selectedProjectId}`)}
+            title="工程設定"
+          >
+            <Settings className="h-4 w-4" />
+            工程設定
+          </Button>
+        }
+      />
 
       {!selectedProjectId && (
         <div className="flex items-center justify-center h-64 text-muted-foreground">

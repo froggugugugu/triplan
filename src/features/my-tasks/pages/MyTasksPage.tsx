@@ -1,6 +1,7 @@
 import { ExternalLink } from 'lucide-react'
 import { useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
+import { PageHeader } from '@/shared/components/PageHeader'
 import {
   Card,
   CardContent,
@@ -57,7 +58,7 @@ export function MyTasksPage() {
   if (!memberId) {
     return (
       <div className="space-y-4">
-        <h1 className="font-bold text-2xl">自分の担当</h1>
+        <PageHeader title="自分の担当" />
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground text-sm">
             <p>
@@ -76,13 +77,15 @@ export function MyTasksPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="font-bold text-2xl">自分の担当</h1>
-        <p className="text-muted-foreground text-sm">
-          {fiscalYear}年度に配分のあるタスクを期日の近い順に表示します（未完了{' '}
-          {remaining.length}件 / 全{rows.length}件）
-        </p>
-      </div>
+      <PageHeader
+        title="自分の担当"
+        description={
+          <>
+            {fiscalYear}年度に配分のあるタスクを期日の近い順に表示します（未完了{' '}
+            {remaining.length}件 / 全{rows.length}件）
+          </>
+        }
+      />
 
       <Card>
         <CardHeader>

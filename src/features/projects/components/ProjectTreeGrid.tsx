@@ -10,6 +10,7 @@ import { AllCommunityModule, ModuleRegistry } from 'ag-grid-community'
 import { AgGridReact } from 'ag-grid-react'
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { gridTheme } from '@/shared/ag-grid-theme'
+import { InfoTip } from '@/shared/components/InfoTip'
 
 ModuleRegistry.registerModules([AllCommunityModule])
 
@@ -24,6 +25,7 @@ import {
   ExternalLink,
   GripVertical,
   Info,
+  Keyboard,
   Pencil,
   Plus,
   Search,
@@ -1577,13 +1579,29 @@ export function ProjectTreeGrid({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between">
-        <p className="text-xs text-muted-foreground">
-          Shift+Enter: 下位層追加 / Alt+Enter: 同階層追加 / Alt+←: 階層上げ /
-          Alt+→: 階層下げ / Shift+←: 閉じる / Shift+→: 開く / Enter:
-          完了チェック切替（進捗列）
-        </p>
-        <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+          <InfoTip label="キーボードショートカット" icon={Keyboard}>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+              <dt className="font-mono text-foreground">Shift+Enter</dt>
+              <dd>下位層を追加</dd>
+              <dt className="font-mono text-foreground">Alt+Enter</dt>
+              <dd>同階層を追加</dd>
+              <dt className="font-mono text-foreground">Alt+←</dt>
+              <dd>階層を上げる</dd>
+              <dt className="font-mono text-foreground">Alt+→</dt>
+              <dd>階層を下げる</dd>
+              <dt className="font-mono text-foreground">Shift+←</dt>
+              <dd>閉じる</dd>
+              <dt className="font-mono text-foreground">Shift+→</dt>
+              <dd>開く</dd>
+              <dt className="font-mono text-foreground">Enter</dt>
+              <dd>完了チェックの切替（進捗列）</dd>
+            </dl>
+          </InfoTip>
+          ショートカット
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           {/* ツリー内絞り込み。列フィルタではなく「一致＋祖先を残す」方式に
               しているのは、平坦化した行を独立に絞ると階層が壊れるため */}
           <div className="relative">
@@ -1597,7 +1615,7 @@ export function ProjectTreeGrid({
               className="h-7 w-52 rounded-md border border-input bg-transparent pr-2 pl-7 text-xs shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             />
           </div>
-          <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer">
+          <label className="flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
             <input
               type="checkbox"
               checked={showIncompleteOnly}
@@ -1607,7 +1625,9 @@ export function ProjectTreeGrid({
             未完了のみ表示
           </label>
           <div className="flex items-center gap-1">
-            <span className="text-xs text-muted-foreground">レベル:</span>
+            <span className="whitespace-nowrap text-xs text-muted-foreground">
+              レベル:
+            </span>
             {[1, 2, 3, 4, 5].map((lv) => (
               <Button
                 key={lv}

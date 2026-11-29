@@ -8,6 +8,8 @@ import {
   Plus,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { InfoTip } from '@/shared/components/InfoTip'
+import { PageHeader } from '@/shared/components/PageHeader'
 import { Badge } from '@/shared/components/ui/badge'
 import { Button } from '@/shared/components/ui/button'
 import { Card, CardContent } from '@/shared/components/ui/card'
@@ -247,12 +249,15 @@ export function MonthlyActualsPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-xl font-bold">月次実績</h1>
-        <p className="text-sm text-muted-foreground">
-          選んだ月の実績（人月）を確認・修正して確定します。未入力の行は計画どおりとして扱われ、EVM・損益・月次明細に反映されます
-        </p>
-      </div>
+      <PageHeader
+        title="月次実績"
+        description="選んだ月の実績（人月）を確認・修正して確定します。"
+        titleAddon={
+          <InfoTip label="未入力の実績の扱い">
+            未入力の行は計画どおりとして扱われ、EVM・損益・月次明細に反映されます。
+          </InfoTip>
+        }
+      />
 
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-1">

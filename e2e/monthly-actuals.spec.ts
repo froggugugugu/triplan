@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { openWorkspaceTab } from './helpers/workspace'
 
 /**
  * /monthly-actuals（月次実績メンテナンス画面、P1-a）のE2E。
@@ -485,7 +486,7 @@ test.describe('月次実績メンテナンス画面（/monthly-actuals）', () =
     ).toHaveCount(0)
 
     // アサイン画面でも締め月ヘッダに🔒が表示される（グリッド表示にはプロジェクト選択が必要）
-    await page.getByRole('link', { name: 'アサイン' }).click()
+    await openWorkspaceTab(page, 'アサイン')
     await page.locator('button[role="combobox"]').first().click()
     await page
       .locator('[cmdk-list] [role="option"]')

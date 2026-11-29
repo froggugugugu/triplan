@@ -196,10 +196,11 @@ test.describe('見積の段階記録と簡易FP', () => {
     ).toContainText('P800 - 見積検証案件')
   })
 
-  test('反証: 金額表示OFFでは案内カードに置き換わり、サイドバーの「見積」が消える', async ({
+  test('反証: 金額表示OFFでは案内カードに置き換わり、ワークスペースの「見積」タブが消える', async ({
     page,
   }) => {
-    await seedAndOpen(page, '/dashboard')
+    // 見積はプロジェクトのワークスペース（WBS等と同じタブ列）から入る
+    await seedAndOpen(page, `/wbs?projectId=${PROJECT_ID}`)
     await expect(page.getByRole('link', { name: '見積' })).toBeVisible()
 
     // 金額の表示トグルをOFFにする（全社設定）
@@ -216,6 +217,8 @@ test.describe('見積の段階記録と簡易FP', () => {
     await expect(page.getByRole('button', { name: '見積を記録' })).toHaveCount(
       0,
     )
+    await page.goto(`/wbs?projectId=${PROJECT_ID}`)
+    await expect(page.getByRole('link', { name: 'WBS' })).toBeVisible()
     await expect(page.getByRole('link', { name: '見積' })).toHaveCount(0)
   })
 })

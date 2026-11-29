@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { EvmPanel } from '@/shared/components/EvmPanel'
 import { GettingStartedCard } from '@/shared/components/GettingStartedCard'
+import { PageHeader } from '@/shared/components/PageHeader'
 import { SetupWizardDialog } from '@/shared/components/SetupWizardDialog'
 import {
   Card,
@@ -387,21 +388,25 @@ export function DashboardPage() {
   return (
     <div className="space-y-4">
       {/* Header with fiscal year selector */}
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-bold">ダッシュボード</h1>
-        <div data-tour="dashboard-fiscal-year">
-          <Combobox
-            value={String(selectedFiscalYear)}
-            onValueChange={(v) => setSelectedFiscalYear(Number(v))}
-            options={fiscalYearOptions.map((year) => ({
-              value: String(year),
-              label: `${year}年度`,
-            }))}
-            searchPlaceholder="年度を検索..."
-            className="w-[160px]"
-          />
-        </div>
-      </div>
+      <PageHeader
+        title="ダッシュボード"
+        actions={
+          <>
+            <div data-tour="dashboard-fiscal-year">
+              <Combobox
+                value={String(selectedFiscalYear)}
+                onValueChange={(v) => setSelectedFiscalYear(Number(v))}
+                options={fiscalYearOptions.map((year) => ({
+                  value: String(year),
+                  label: `${year}年度`,
+                }))}
+                searchPlaceholder="年度を検索..."
+                className="w-[160px]"
+              />
+            </div>
+          </>
+        }
+      />
 
       {/* 初期設定ウィザード: 空データ・デモ試用中のみカード表示 */}
       <GettingStartedCard />

@@ -15,6 +15,9 @@ src/
 │   │   ├── DataExport.tsx / SnapshotHistory.tsx # JSONエクスポート/インポートとスナップショット履歴。
 │   │   │                    features/reportsから移設（features/adminから使うため。
 │   │   │                    features間の直接依存は禁止）
+│   │   ├── InfoTip.tsx    # 補足説明をアイコンに畳む（ホバー・フォーカス・クリックで開く）。常時表示すると折り返す長さの説明に使う
+│   │   ├── PageHeader.tsx # 全画面共通のページ見出し（タイトル・説明・titleAddon・actions）
+│   │   ├── ProjectWorkspaceBar.tsx # プロジェクト単位5画面の共通バー（セレクタ＋タブ）。isProjectWorkspacePathも提供
 │   │   ├── Layout.tsx     # アプリ全体のレイアウト（ナビゲーション・アカウントメニュー・
 │   │                    **アカウントメニュー**（postgresモードのみ。ログイン中のユーザー名/メール/
 │   │                    ロールとログアウト。: auth-storeのlogoutは以前から実装済みだったが
@@ -70,6 +73,7 @@ src/
 │   │   ├── use-theme-color.ts
 │   │   └── use-financial-visibility.ts  # 金額情報の表示可否（useCanViewFinancials。
 │   │                                      postgresモード=financials:read権限／localモード=app-storeの表示トグル）
+│   │   ├── use-project-selection.ts # 作業中のプロジェクトの選択（クエリ→location.state→app-storeの順に初期選択し、5画面で引き継ぐ）
 │   │   ├── use-org-labels.ts  # 組織階層の呼称（useOrgLabels。全社設定orgLevel1Label/orgLevel2Label、既定「部門」「課」）
 │   ├── types/             # Zodスキーマ定義（23ファイル + index.ts、estimate-snapshot.ts（superRefineで方法と根拠の整合を検証、`.partial()`が要る場面はEstimateSnapshotFieldsSchema）含む、budget.ts / company.ts / personnel-plan.ts / skill.ts / project-progress.ts / project-baseline.ts / change-request.ts / billing-milestone.ts / wbs-template.ts（再帰スキーマ、z.lazy使用）含む）
 │   └── utils/             # 共有ユーティリティ

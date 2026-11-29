@@ -88,9 +88,9 @@ describe('Layout', () => {
     )
   })
 
-  function renderLayout() {
+  function renderLayout(path = '/') {
     return render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <Layout>
           <div>content</div>
         </Layout>
@@ -123,5 +123,26 @@ describe('Layout', () => {
     expect(
       screen.queryByLabelText('為替レート（円/＄）'),
     ).not.toBeInTheDocument()
+  })
+
+  it('プロジェクト単位の画面はサイドバーに並べず、ワークスペース1項目に集約する', () => {
+    renderLayout('/dashboard')
+    expect(
+      screen.getByRole('link', { name: 'ワークスペース' }),
+    ).toHaveAttribute('href', '/project-summary')
+    for (const name of ['WBS', 'スケジュール', 'アサイン', '見積']) {
+      expect(screen.queryByRole('link', { name })).not.toBeInTheDocument()
+    }
+  })
+
+  it('WBSなど配下の画面にいる間はワークスペースを現在地として示す', () => {
+    renderLayout('/wbs')
+    expect(screen.getByRole('link', { name: 'ワークスペース' })).toHaveClass(
+      'text-primary',
+    )
+    // 反証: 一覧は現在地にならない
+    expect(
+      screen.getByRole('link', { name: 'プロジェクト一覧' }),
+    ).not.toHaveClass('text-primary')
   })
 })

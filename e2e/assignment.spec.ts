@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { openWorkspaceTab } from './helpers/workspace'
 
 // ─── Seed Data Constants ───────────────────────────────────────────────────────
 
@@ -154,7 +155,7 @@ async function seedAndNavigate(
   await page
     .getByRole('heading', { name: 'WBS' })
     .waitFor({ state: 'visible', timeout: 10000 })
-  await page.click('a[href="/assignment"]')
+  await openWorkspaceTab(page, 'アサイン')
   // Wait for page title (h1) to be visible - use exact match to avoid matching h2
   await page
     .getByRole('heading', { name: 'アサイン', exact: true, level: 1 })
@@ -215,6 +216,10 @@ async function scrollToMonthColumn(
             )
             if (!viewport) return
             viewport.scrollLeft = dir === 'right' ? viewport.scrollWidth : 0
+            // グリッドがscroll監視を付ける前に端まで動かしてしまうと、以後は
+            // scrollLeftが変わらずscrollイベントが二度と発火しない（列の仮想化が
+            // 追従しないまま固まる）。値が変わらなくても毎回イベントを送る
+            viewport.dispatchEvent(new Event('scroll'))
           },
           { dir: direction },
         )
@@ -329,11 +334,11 @@ async function updateScheduleEntries(
 
 /** Re-navigate to assignment page after data changes (via SPA route) */
 async function renavigateToAssignment(page: Page, projectText = 'Project X') {
-  await page.click('a[href="/wbs"]')
+  await openWorkspaceTab(page, 'WBS')
   await page
     .getByRole('heading', { name: 'WBS' })
     .waitFor({ state: 'visible', timeout: 10000 })
-  await page.click('a[href="/assignment"]')
+  await openWorkspaceTab(page, 'アサイン')
   // Wait for page title (h1) to be visible - use exact match and level to avoid matching h2
   await page
     .getByRole('heading', { name: 'アサイン', exact: true, level: 1 })
@@ -1078,7 +1083,7 @@ test.describe('Assignment Feature - Data Persistence', () => {
     await page
       .getByRole('heading', { name: 'WBS' })
       .waitFor({ state: 'visible', timeout: 10000 })
-    await page.click('a[href="/assignment"]')
+    await openWorkspaceTab(page, 'アサイン')
     await page
       .getByRole('heading', { name: 'アサイン', exact: true, level: 1 })
       .waitFor({ state: 'visible', timeout: 10000 })
@@ -1112,7 +1117,7 @@ test.describe('Assignment Feature - Data Persistence', () => {
       .waitFor({ state: 'visible', timeout: 10000 })
 
     // Navigate back to assignment
-    await page.click('a[href="/assignment"]')
+    await openWorkspaceTab(page, 'アサイン')
     await page
       .getByRole('heading', { name: 'アサイン', exact: true, level: 1 })
       .waitFor({ state: 'visible', timeout: 10000 })

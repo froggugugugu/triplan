@@ -117,7 +117,8 @@ function renderPage(path = `/estimates?projectId=${PROJECT_ID}`) {
 describe('EstimatesPage', () => {
   beforeEach(() => {
     localStorage.clear()
-    useAppStore.setState({ showFinancials: true })
+    // 作業中のプロジェクトは画面間で共有されるため、テスト間で持ち越さない
+    useAppStore.setState({ showFinancials: true, currentProjectId: '' })
   })
 
   afterEach(() => {

@@ -87,3 +87,31 @@
 - 突合は純関数（`master-import-{members,projects,assignments}.ts`）、
   プレビュー行の整形は`master-import-preview.ts`、
   書き込みはストアのアクションを注入する`master-import-apply.ts`が担う
+
+## サイドバーの構成とプロジェクトのワークスペース
+
+サイドバーは「何を見たいか」で4グループ（最大11項目）に分ける。
+
+| グループ | 項目 | 主な利用者 |
+| -------- | ---- | ---------- |
+| （見出しなし） | ダッシュボード／ポートフォリオ／自分の担当（postgresモードのみ） | 毎日・毎週の入口 |
+| プロジェクト | プロジェクト一覧（`/projects`）／ワークスペース（`/project-summary`から入る） | 管理職・PM |
+| 組織・予算 | チーム／組織設計の試算／予算管理 | 管理職・経営 |
+| 月次 | 月次実績／月次明細／レポート | 月次の締め担当 |
+
+**ワークスペース**は1プロジェクトを掘り下げる5画面（`/project-summary`・`/estimates`・`/wbs`・`/schedule`・
+`/assignment`）の総称。URLは従来のままで、各画面の最上部に共通の`ProjectWorkspaceBar`
+（プロジェクトのセレクタ＋サマリー／見積／WBS／スケジュール／アサインのタブ）を置く。サイドバーには
+5画面を並べず「ワークスペース」1項目に集約し、配下（`/wbs-settings/:id`・`/schedule-settings/:id`を含む）に
+いる間は現在地として示す（`isProjectWorkspacePath`）。
+
+**選んだプロジェクトは5画面で引き継ぐ**（`useProjectSelection`）。初期選択の優先順位は
+①`?projectId=` → ②`location.state.selectedProjectId` → ③直前に作業していたプロジェクト
+（`app-store`の`currentProjectId`、永続化）。実在しないidは選択しない。選び直すとストアとURLの
+クエリ（replace）へ書き戻す。以前は各画面が`useState('')`で個別に持っていたため、サイドバーで移動する
+たびに「プロジェクトを選択してください」へ戻っていた。
+
+ページ見出しは`PageHeader`（タイトル・説明・タイトル横の小要素・右端の操作）で揃える。
+適用済みは業務画面（`Layout`配下の主要15画面）。案件別の設定画面（`/wbs-settings`・`/schedule-settings`。
+`ProjectWorkspaceBar`は出さない）と`/admin/*`は未移行で、手書きの`<h1>`が残る。
+

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { openWorkspaceTab } from './helpers/workspace'
 
 // ─── Seed Data Helpers ───────────────────────────────────────────────────────
 
@@ -113,17 +114,23 @@ test.describe('ガイドツアー機能', () => {
         page.getByRole('heading', { name: 'ダッシュボード' }),
       ).toBeVisible({ timeout: 10000 })
 
-      const routes = [
+      const routes: {
+        href: string
+        tour: string
+        tab?: 'WBS' | 'スケジュール' | 'アサイン'
+      }[] = [
         { href: '/dashboard', tour: 'ダッシュボードガイド' },
         { href: '/team', tour: 'チームガイド' },
         { href: '/projects', tour: 'プロジェクトガイド' },
-        { href: '/wbs', tour: 'WBSガイド' },
-        { href: '/schedule', tour: 'スケジュールガイド' },
-        { href: '/assignment', tour: 'アサインガイド' },
+        // プロジェクト単位の画面はワークスペースのタブから入る
+        { href: '/wbs', tour: 'WBSガイド', tab: 'WBS' },
+        { href: '/schedule', tour: 'スケジュールガイド', tab: 'スケジュール' },
+        { href: '/assignment', tour: 'アサインガイド', tab: 'アサイン' },
       ]
 
-      for (const { href, tour } of routes) {
-        await page.click(`a[href="${href}"]`)
+      for (const { href, tour, tab } of routes) {
+        if (tab) await openWorkspaceTab(page, tab)
+        else await page.click(`a[href="${href}"]`)
         await page.waitForLoadState('networkidle')
 
         await openTourMenu(page)
@@ -149,7 +156,7 @@ test.describe('ガイドツアー機能', () => {
       await startTour(page, '全体概要')
 
       // ステップ1: サイドバー
-      await expectStepVisible(page, 1, 9, 'サイドバー')
+      await expectStepVisible(page, 1, 7, 'サイドバー')
       await expect(
         page.getByText(
           'アプリの各機能にはサイドバーからアクセスできます。折りたたみ/展開も可能です。',
@@ -171,23 +178,23 @@ test.describe('ガイドツアー機能', () => {
       ).toBeVisible({ timeout: 10000 })
 
       await startTour(page, '全体概要')
-      await expectStepVisible(page, 1, 9, 'サイドバー')
+      await expectStepVisible(page, 1, 7, 'サイドバー')
 
       // ステップ2に進む
       await tourButton(page, '次へ').click()
-      await expectStepVisible(page, 2, 9)
+      await expectStepVisible(page, 2, 7)
 
       // ステップ3に進む
       await tourButton(page, '次へ').click()
-      await expectStepVisible(page, 3, 9, 'チーム')
+      await expectStepVisible(page, 3, 7, 'チーム')
 
       // 「戻る」でステップ2に戻る
       await tourButton(page, '戻る').click()
-      await expectStepVisible(page, 2, 9)
+      await expectStepVisible(page, 2, 7)
 
       // さらに「戻る」でステップ1に戻る
       await tourButton(page, '戻る').click()
-      await expectStepVisible(page, 1, 9, 'サイドバー')
+      await expectStepVisible(page, 1, 7, 'サイドバー')
 
       // ステップ1では「戻る」が消える
       await expect(tourButton(page, '戻る')).not.toBeVisible()
@@ -200,15 +207,15 @@ test.describe('ガイドツアー機能', () => {
       ).toBeVisible({ timeout: 10000 })
 
       await startTour(page, '全体概要')
-      await expectStepVisible(page, 1, 9)
+      await expectStepVisible(page, 1, 7)
 
-      // ステップ1〜8を「次へ」で進む
-      for (let i = 1; i < 9; i++) {
+      // ステップ1〜6を「次へ」で進む
+      for (let i = 1; i < 7; i++) {
         await tourButton(page, '次へ').click()
-        await expectStepVisible(page, i + 1, 9)
+        await expectStepVisible(page, i + 1, 7)
       }
 
-      // 最後のステップ（9/9）では「完了」が表示される
+      // 最後のステップ（7/7）では「完了」が表示される
       await expect(tourButton(page, '完了')).toBeVisible()
       await expect(tourButton(page, '次へ')).not.toBeVisible()
 
@@ -216,7 +223,7 @@ test.describe('ガイドツアー機能', () => {
       await tourButton(page, '完了').click()
 
       // ツールチップが消える
-      await expect(page.getByText('9 / 9', { exact: true })).not.toBeVisible({
+      await expect(page.getByText('7 / 7', { exact: true })).not.toBeVisible({
         timeout: 3000,
       })
     })
@@ -268,7 +275,7 @@ test.describe('ガイドツアー機能', () => {
       ).toBeVisible({ timeout: 10000 })
 
       await startTour(page, '全体概要')
-      await expectStepVisible(page, 1, 9, 'サイドバー')
+      await expectStepVisible(page, 1, 7, 'サイドバー')
 
       // ESCキーでツアーを閉じる
       await page.keyboard.press('Escape')
@@ -287,7 +294,7 @@ test.describe('ガイドツアー機能', () => {
 
       // 1回目のツアーを開始して終了
       await startTour(page, '全体概要')
-      await expectStepVisible(page, 1, 9, 'サイドバー')
+      await expectStepVisible(page, 1, 7, 'サイドバー')
       await page.keyboard.press('Escape')
       await expect(page.getByText('1 / 9', { exact: true })).not.toBeVisible({
         timeout: 3000,

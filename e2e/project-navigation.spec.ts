@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test'
+import { openWorkspaceTab } from './helpers/workspace'
 
 // ─── Seed Data Constants ───────────────────────────────────────────────────────
 // （FR-010〜FR-015, FR-014）: プロジェクト一覧からの遷移導線・
@@ -179,5 +180,55 @@ test.describe('プロジェクト一覧からの遷移導線・URLクエリパ�
     await expect(dialog).toBeVisible()
     await expect(dialog).toContainText('ナビゲーション確認案件')
     await expect(dialog.locator('.recharts-responsive-container')).toBeVisible()
+  })
+
+  // 選んだプロジェクトを画面間で引き継ぐ（以前は画面を移るたびに選び直しだった）
+  test('WBSで選んだプロジェクトが、タブ移動・サイドバー経由・リロード後も選び直さずに開く', async ({
+    page,
+  }) => {
+    await seedAndNavigate(page)
+    const selector = page.getByRole('combobox', {
+      name: 'プロジェクトを選択してください',
+    })
+
+    // 一覧の名前から掘り下げる（サマリーが開く）
+    await page.getByRole('link', { name: 'ナビゲーション確認案件' }).click()
+    await expect(
+      page.getByRole('heading', { name: 'プロジェクトサマリー' }),
+    ).toBeVisible()
+    await expect(selector).toContainText('ナビゲーション確認案件')
+
+    // タブで移っても選び直さない
+    for (const tab of ['WBS', 'スケジュール', 'アサイン'] as const) {
+      await openWorkspaceTab(page, tab)
+      await expect(selector).toContainText('ナビゲーション確認案件')
+      await expect(page).toHaveURL(new RegExp(`projectId=${PROJECT_ID}`))
+    }
+
+    // ワークスペースの外へ出て、サイドバーから戻っても同じプロジェクト
+    await page.getByRole('link', { name: 'ダッシュボード' }).click()
+    await expect(
+      page.getByRole('heading', { name: 'ダッシュボード' }),
+    ).toBeVisible()
+    await page.getByRole('link', { name: 'ワークスペース' }).click()
+    await expect(selector).toContainText('ナビゲーション確認案件')
+
+    // クエリ無しのURLを直接開いても（リロード相当）直前のプロジェクトが開く
+    await page.goto('/schedule')
+    await expect(selector).toContainText('ナビゲーション確認案件', {
+      timeout: 10000,
+    })
+  })
+
+  test('反証: 一度も選んでいなければ、ワークスペースは未選択のまま開く', async ({
+    page,
+  }) => {
+    await seedAndNavigate(page)
+    await page.getByRole('link', { name: 'ワークスペース' }).click()
+    await expect(
+      page.getByText('プロジェクトを選択すると、判断に必要な情報'),
+    ).toBeVisible()
+    await openWorkspaceTab(page, 'WBS')
+    await expect(page).not.toHaveURL(/projectId=/)
   })
 })

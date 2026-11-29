@@ -29,23 +29,10 @@ export const globalSteps: Step[] = [
     placement: 'right',
   },
   {
-    target: '[data-tour="nav-wbs"]',
-    title: 'WBS',
-    content: 'プロジェクトごとの作業分解構成（WBS）と工数を管理します。',
-    placement: 'right',
-  },
-  {
-    target: '[data-tour="nav-schedule"]',
-    title: 'スケジュール',
+    target: '[data-tour="nav-workspace"]',
+    title: 'ワークスペース',
     content:
-      'ガントチャートで工程スケジュールを管理します。工程間の依存関係も設定できます。',
-    placement: 'right',
-  },
-  {
-    target: '[data-tour="nav-assignment"]',
-    title: 'アサイン',
-    content:
-      'タスク別・担当者別の月次アサイン配分を管理します。担当者あたり月1.00人月が上限です。',
+      '1つのプロジェクトを掘り下げる画面です。サマリー・見積・WBS・スケジュール・アサインを上部のタブで切り替えます。選んだプロジェクトはタブを移っても引き継がれます。',
     placement: 'right',
   },
   {

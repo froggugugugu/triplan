@@ -6,7 +6,7 @@
 
 | ストア                   | 責務                                                         |
 | ------------------------ | ------------------------------------------------------------ |
-| `app-store`              | 年度管理、テーマ、フォントサイズ、ローディング、初期設定ウィザード状態（`setupCardDismissed`/`demoDataActive`は永続化、`isSetupWizardOpen`/`setupWizardInitialStep`は非永続） |
+| `app-store`              | 年度管理、テーマ、フォントサイズ、ローディング、初期設定ウィザード状態（`setupCardDismissed`/`demoDataActive`は永続化、`isSetupWizardOpen`/`setupWizardInitialStep`は非永続）、作業中のプロジェクト（`currentProjectId`。ワークスペース5画面で共有・永続化。実在確認は`useProjectSelection`側） |
 | `projects-store`         | 案件CRUD、ツリー構造、コード自動採番                         |
 | `members-store`          | 担当者CRUD、役割マスタ抽出、課別・未所属・年度内在籍セレクタ |
 | `team-store`             | 部門・課CRUD（組織階層管理）                                 |

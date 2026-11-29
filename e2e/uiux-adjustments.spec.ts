@@ -166,7 +166,7 @@ test.describe('FEATURE04: UI/UX調整 - カラートークン', () => {
 })
 
 test.describe('FEATURE04: UI/UX調整 - レイアウト・スペーシング', () => {
-  test('サイドバー展開時の幅が180pxである', async ({ page }) => {
+  test('サイドバー展開時の幅が200pxである', async ({ page }) => {
     const data = buildSeedData()
     await seedAndNavigate(page, data, '/dashboard')
     await page
@@ -178,7 +178,7 @@ test.describe('FEATURE04: UI/UX調整 - レイアウト・スペーシング', (
       return sidebar ? Number.parseFloat(getComputedStyle(sidebar).width) : null
     })
 
-    expect(sidebarWidth).toBe(180)
+    expect(sidebarWidth).toBe(200)
   })
 
   test('サイドバー折りたたみ時の幅が60pxである', async ({ page }) => {
@@ -335,9 +335,8 @@ test.describe('FEATURE04: UI/UX調整 - ダークモード視覚確認', () => {
       page.getByRole('link', { name: /ダッシュボード/ }),
     ).toBeVisible()
     await expect(page.getByRole('link', { name: /チーム/ })).toBeVisible()
-    // 「プロジェクトサマリー」も部分一致してしまうため完全一致で特定する
     await expect(
-      page.getByRole('link', { name: 'プロジェクト', exact: true }),
+      page.getByRole('link', { name: 'プロジェクト一覧' }),
     ).toBeVisible()
   })
 
@@ -363,7 +362,7 @@ test.describe('FEATURE04: UI/UX調整 - ダークモード視覚確認', () => {
     await page.getByRole('button', { name: 'ライト' }).click()
 
     // プロジェクトページに遷移（「プロジェクトサマリー」と区別するため完全一致）
-    await page.getByRole('link', { name: 'プロジェクト', exact: true }).click()
+    await page.getByRole('link', { name: 'プロジェクト一覧' }).click()
     await expect(
       page.locator('h1', { hasText: 'プロジェクト' }).first(),
     ).toBeVisible({

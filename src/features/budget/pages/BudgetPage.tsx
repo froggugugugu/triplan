@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
+import { PageHeader } from '@/shared/components/PageHeader'
 import { Combobox } from '@/shared/components/ui/combobox'
 import { useOrgLabels } from '@/shared/hooks/use-org-labels'
 import {
@@ -163,39 +164,43 @@ export function BudgetPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">予算管理</h1>
-        <div className="flex items-center gap-3">
-          {showDivisionSelector && (
-            <Combobox
-              value={selectedDivisionId}
-              onValueChange={setSelectedDivisionId}
-              options={[
-                { value: ALL_DIVISIONS_VALUE, label: `全${l1}` },
-                ...sortedDivisions.map((d) => ({
-                  value: d.id,
-                  label: d.name,
-                })),
-              ]}
-              placeholder={`${l1}を選択してください`}
-              searchPlaceholder={`${l1}を検索...`}
-              className="w-[220px]"
-            />
-          )}
-          <select
-            aria-label="表示する年度"
-            className="rounded border border-border bg-background px-2 py-1.5 text-sm"
-            value={selectedFiscalYear}
-            onChange={(e) => setSelectedFiscalYear(Number(e.target.value))}
-          >
-            {fyOptions.map((y) => (
-              <option key={y} value={y}>
-                {y}年度
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+      <PageHeader
+        title="予算管理"
+        actions={
+          <>
+            <div className="flex items-center gap-3">
+              {showDivisionSelector && (
+                <Combobox
+                  value={selectedDivisionId}
+                  onValueChange={setSelectedDivisionId}
+                  options={[
+                    { value: ALL_DIVISIONS_VALUE, label: `全${l1}` },
+                    ...sortedDivisions.map((d) => ({
+                      value: d.id,
+                      label: d.name,
+                    })),
+                  ]}
+                  placeholder={`${l1}を選択してください`}
+                  searchPlaceholder={`${l1}を検索...`}
+                  className="w-[220px]"
+                />
+              )}
+              <select
+                aria-label="表示する年度"
+                className="rounded border border-border bg-background px-2 py-1.5 text-sm"
+                value={selectedFiscalYear}
+                onChange={(e) => setSelectedFiscalYear(Number(e.target.value))}
+              >
+                {fyOptions.map((y) => (
+                  <option key={y} value={y}>
+                    {y}年度
+                  </option>
+                ))}
+              </select>
+            </div>
+          </>
+        }
+      />
 
       <div className="flex gap-1 border-b border-border">
         {TABS.map((tab) => (

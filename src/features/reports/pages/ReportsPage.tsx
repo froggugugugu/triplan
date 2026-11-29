@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
+import { PageHeader } from '@/shared/components/PageHeader'
 import {
   Card,
   CardContent,
@@ -49,9 +50,7 @@ export function ReportsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">レポート</h1>
-      </div>
+      <PageHeader title="レポート" />
 
       {/* CSV3帳票（案件別収支・要員別稼働・部門予算予実）はいずれも金額を含むため、
           金額の可視性がない場合はセクションごと非表示 */}

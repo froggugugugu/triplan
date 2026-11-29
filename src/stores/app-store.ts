@@ -54,6 +54,12 @@ interface AppState {
   demoDataActive: boolean
   isSetupWizardOpen: boolean
   setupWizardInitialStep: 'welcome' | 'basics'
+  /**
+   * 作業中のプロジェクト（level 0）のid。サマリー・見積・WBS・スケジュール・アサインの
+   * 5画面で共有し、画面を移っても選び直さずに済むようにする（永続化）。
+   * 実在の確認は利用側（`useProjectSelection`）が行うため、削除済みidが残っていてもよい
+   */
+  currentProjectId: string
   // Actions
   setFiscalYear: (year: number) => void
   setFiscalYearStartMonth: (month: number) => void
@@ -70,6 +76,7 @@ interface AppState {
   setDemoDataActive: (active: boolean) => void
   openSetupWizard: (initialStep?: 'welcome' | 'basics') => void
   closeSetupWizard: () => void
+  setCurrentProjectId: (projectId: string) => void
   initialize: () => void
 }
 
@@ -92,6 +99,7 @@ export const useAppStore = create<AppState>()(
       demoDataActive: false,
       isSetupWizardOpen: false,
       setupWizardInitialStep: 'welcome' as const,
+      currentProjectId: '',
 
       setFiscalYear: (year) => {
         set({ fiscalYear: year })
@@ -166,6 +174,10 @@ export const useAppStore = create<AppState>()(
         set({ isSetupWizardOpen: false })
       },
 
+      setCurrentProjectId: (projectId) => {
+        set({ currentProjectId: projectId })
+      },
+
       initialize: () => {
         const db = jsonStorage.load()
         const { theme, fontSize } = get()
@@ -197,6 +209,7 @@ export const useAppStore = create<AppState>()(
         showFinancials: state.showFinancials,
         setupCardDismissed: state.setupCardDismissed,
         demoDataActive: state.demoDataActive,
+        currentProjectId: state.currentProjectId,
       }),
       onRehydrateStorage: () => (state) => {
         if (state?.theme) {

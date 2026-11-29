@@ -1,7 +1,9 @@
-import { ArrowRight, LayoutGrid } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { cn } from '@/lib/utils'
+import { InfoTip } from '@/shared/components/InfoTip'
+import { PageHeader } from '@/shared/components/PageHeader'
 import { Button } from '@/shared/components/ui/button'
 import {
   Card,
@@ -216,16 +218,15 @@ export function PortfolioPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="flex items-center gap-2 text-2xl font-bold">
-          <LayoutGrid className="h-6 w-6" aria-hidden="true" />
-          ポートフォリオ
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          進行中・未着手の全プロジェクトを健全性の悪い順に一覧します（完了済みは表示されません）。
-          判定はプロジェクトサマリーと同じ決定論ルールです。
-        </p>
-      </div>
+      <PageHeader
+        title="ポートフォリオ"
+        description="進行中・未着手の全プロジェクトを、健全性の悪い順に一覧します。"
+        titleAddon={
+          <InfoTip label="ポートフォリオの判定について">
+            完了済みのプロジェクトは表示されません。判定はプロジェクトサマリーと同じ決定論ルールです。
+          </InfoTip>
+        }
+      />
 
       <Card>
         <CardHeader>

@@ -7,12 +7,15 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import type { ExternalTool } from '@/shared/api/external-tools-api'
 import {
   executeTaskCreation,
   listExternalToolConnections,
 } from '@/shared/api/external-tools-api'
+import { InfoTip } from '@/shared/components/InfoTip'
+import { PageHeader } from '@/shared/components/PageHeader'
+import { ProjectWorkspaceBar } from '@/shared/components/ProjectWorkspaceBar'
 import { Button } from '@/shared/components/ui/button'
 import {
   Card,
@@ -20,7 +23,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@/shared/components/ui/card'
-import { Combobox } from '@/shared/components/ui/combobox'
 import {
   Dialog,
   DialogContent,
@@ -30,6 +32,7 @@ import {
   DialogTitle,
 } from '@/shared/components/ui/dialog'
 import { Label } from '@/shared/components/ui/label'
+import { useProjectSelection } from '@/shared/hooks/use-project-selection'
 import { useToast } from '@/shared/hooks/use-toast'
 import type {
   Project,
@@ -49,7 +52,6 @@ import {
   isBaselineStale,
 } from '@/shared/utils/evm-utils'
 import { getIsoWeekKey, getIsoWeekMonday } from '@/shared/utils/iso-week-utils'
-import { resolveInitialProjectId } from '@/shared/utils/navigation-utils'
 import { buildTaskAssigneeMap } from '@/shared/utils/task-assignee-utils'
 import {
   useAppStore,
@@ -85,8 +87,6 @@ function formatWeekOptionLabel(weekKey: string): string {
 
 export function WbsPage() {
   const navigate = useNavigate()
-  const location = useLocation()
-  const [searchParams] = useSearchParams()
   const { toast } = useToast()
   const loadProjects = useProjectsStore((state) => state.loadProjects)
   const getProjectTree = useProjectsStore((state) => state.getProjectTree)
@@ -194,21 +194,9 @@ export function WbsPage() {
     [projects],
   )
 
-  // クエリパラメータ（?projectId=xxx）を優先し、location.stateへフォールバックする
-  // （NFR-004: WBS/スケジュール/アサインの3画面で優先順位を統一）。
-  // projects storeはjsonStorageからloadProjects()で非同期的（useEffect経由）に読み込まれるため、
-  // マウント時点のuseState初期化子ではmajorProjectsが常に空でバリデーションに失敗する
-  // （URL直接アクセス時に初期選択されない不具合の原因）。そのため候補IDだけをここで一度確定し、
-  // 実際の選択反映はprojectsストアのロード完了を待つ下記useEffectで行う
-  const [initialProjectIdCandidate] = useState(() =>
-    resolveInitialProjectId(
-      searchParams.get('projectId'),
-      (location.state as { selectedProjectId?: string } | null)
-        ?.selectedProjectId ?? null,
-      () => true,
-    ),
-  )
-  const [selectedProjectId, setSelectedProjectId] = useState('')
+  // 作業中のプロジェクトは5画面で共有する（クエリ → location.state → 直前の選択の順）
+  const [selectedProjectId, setSelectedProjectId] =
+    useProjectSelection(majorProjects)
 
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editProject, setEditProject] = useState<Project | null>(null)
@@ -255,18 +243,6 @@ export function WbsPage() {
   useEffect(() => {
     seedStandardTemplate()
   }, [seedStandardTemplate])
-
-  // projectsストアのロード完了後、クエリパラメータ/location.state由来の初期選択候補を
-  // 一度だけ反映する（majorProjectsに実在する場合のみ）
-  useEffect(() => {
-    if (
-      !selectedProjectId &&
-      initialProjectIdCandidate &&
-      majorProjects.some((p) => p.id === initialProjectIdCandidate)
-    ) {
-      setSelectedProjectId(initialProjectIdCandidate)
-    }
-  }, [majorProjects, selectedProjectId, initialProjectIdCandidate])
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: getProjectTree内部でprojectsを参照するため、projectsの変更をトリガーにする
   const fullTree = useMemo(() => getProjectTree(), [projects])
@@ -543,83 +519,72 @@ export function WbsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-bold">WBS</h1>
-          <p className="text-sm text-muted-foreground">
-            プロジェクトごとのWBS（作業分解構成）を編集します
-          </p>
-        </div>
-        <div className="flex items-center gap-1">
-          {isPostgresMode && (
+      <ProjectWorkspaceBar
+        projects={majorProjects}
+        selectedProjectId={selectedProjectId}
+        onProjectChange={setSelectedProjectId}
+        selectorTourId="wbs-project-selector"
+      />
+      <PageHeader
+        title="WBS"
+        description="WBS（作業分解構成）と工数を編集します。"
+        actions={
+          <>
+            {isPostgresMode && (
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={!selectedProjectId}
+                onClick={() => setTaskCreationOpen(true)}
+                title="未起票のリーフタスクを外部ツールへAPIで作成（完了同期の行き）"
+              >
+                <Rocket className="h-4 w-4" />
+                API起票
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
               disabled={!selectedProjectId}
-              onClick={() => setTaskCreationOpen(true)}
-              title="未起票のリーフタスクを外部ツールへAPIで作成（完了同期の行き）"
+              onClick={() => setSyncExportOpen(true)}
+              title="外部ツール取込用のCSVを出力（完了同期の行き）"
             >
-              <Rocket className="h-4 w-4" />
-              API起票
+              <Download className="h-4 w-4" />
+              連携CSV出力
             </Button>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!selectedProjectId}
-            onClick={() => setSyncExportOpen(true)}
-            title="外部ツール取込用のCSVを出力（完了同期の行き）"
-          >
-            <Download className="h-4 w-4" />
-            連携CSV出力
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setSyncImportOpen(true)}
-            title="外部ツールの課題一覧CSVから完了状態を同期（完了同期の帰り）"
-          >
-            <FileUp className="h-4 w-4" />
-            完了CSV取込
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!selectedProjectId}
-            onClick={() => setTemplateDialogOpen(true)}
-            title="WBSテンプレートを適用"
-          >
-            <LayoutTemplate className="h-4 w-4" />
-            テンプレートを適用
-          </Button>
-          <Button
-            data-tour="wbs-settings"
-            variant="ghost"
-            size="icon"
-            disabled={!selectedProjectId}
-            onClick={() => navigate(`/wbs-settings/${selectedProjectId}`)}
-            title="WBS設定"
-          >
-            <Settings className="h-4 w-4" />
-          </Button>
-        </div>
-      </div>
-
-      {/* Project selector */}
-      <div data-tour="wbs-project-selector" className="flex items-center gap-4">
-        <span className="text-sm font-medium">対象プロジェクト</span>
-        <Combobox
-          value={selectedProjectId}
-          onValueChange={setSelectedProjectId}
-          options={majorProjects.map((p) => ({
-            value: p.id,
-            label: `${p.code} - ${p.name}（${p.confidence ?? '未設定'}）`,
-          }))}
-          placeholder="プロジェクトを選択してください"
-          searchPlaceholder="プロジェクトを検索..."
-          className="w-[480px]"
-        />
-      </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setSyncImportOpen(true)}
+              title="外部ツールの課題一覧CSVから完了状態を同期（完了同期の帰り）"
+            >
+              <FileUp className="h-4 w-4" />
+              完了CSV取込
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!selectedProjectId}
+              onClick={() => setTemplateDialogOpen(true)}
+              title="WBSテンプレートを適用"
+            >
+              <LayoutTemplate className="h-4 w-4" />
+              テンプレートを適用
+            </Button>
+            <Button
+              data-tour="wbs-settings"
+              variant="outline"
+              size="sm"
+              disabled={!selectedProjectId}
+              onClick={() => navigate(`/wbs-settings/${selectedProjectId}`)}
+              title="WBS設定"
+            >
+              <Settings className="h-4 w-4" />
+              列設定
+            </Button>
+          </>
+        }
+      />
 
       {selectedProjectId && hasScheduleEntries && (
         <div className="flex flex-wrap items-end gap-3 rounded-md border border-border p-3">
@@ -662,9 +627,9 @@ export function WbsPage() {
           >
             進捗率をEVMに反映
           </Button>
-          <p className="text-xs text-muted-foreground">
-            現在の完了率（プロジェクト全体、下記の「進捗」列と同じ集計値）を選択週のEVM週次データとして記録します
-          </p>
+          <InfoTip label="進捗率の反映について" className="self-center">
+            現在の完了率（プロジェクト全体。下の「進捗」列と同じ集計値）を、選んだ週のEVM週次データとして記録します。
+          </InfoTip>
 
           {/* ベースライン（EVMのPVの基準線）。凍結はPMがEVMのために行う唯一の操作 */}
           <div className="w-full border-t border-border pt-3" />
@@ -702,9 +667,9 @@ export function WbsPage() {
               万円）。計画を再凍結しないと、EVがPVを上回り続けて進捗が実態より良く見えます
             </p>
           ) : (
-            <p className="text-xs text-muted-foreground">
-              現在のアサイン計画とBACを凍結してPV（計画値）の基準線にします。以降のPV・EV・ACは自動算出されます
-            </p>
+            <InfoTip label="計画の凍結について" className="self-center">
+              現在のアサイン計画とBACを凍結して、PV（計画値）の基準線にします。以降のPV・EV・ACは自動で算出されます。
+            </InfoTip>
           )}
         </div>
       )}

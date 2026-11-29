@@ -14,7 +14,8 @@ import {
   Users,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { PageHeader } from '@/shared/components/PageHeader'
 import { Button } from '@/shared/components/ui/button'
 import {
   Card,
@@ -417,13 +418,17 @@ export function ProjectsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-bold">プロジェクト</h1>
-        <Button data-tour="projects-add" onClick={handleAdd}>
-          <Plus className="h-4 w-4" />
-          新規プロジェクト
-        </Button>
-      </div>
+      <PageHeader
+        title="プロジェクト"
+        actions={
+          <>
+            <Button data-tour="projects-add" onClick={handleAdd}>
+              <Plus className="h-4 w-4" />
+              新規プロジェクト
+            </Button>
+          </>
+        }
+      />
 
       <Card data-tour="projects-table">
         <CardHeader>
@@ -438,42 +443,41 @@ export function ProjectsPage() {
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-sm">
                 <thead>
-                  <tr className="border-b border-border bg-muted/50">
-                    <th className="px-3 py-2 text-left font-medium">コード</th>
-                    <th className="px-3 py-2 text-left font-medium">
+                  <tr className="border-b border-border bg-muted/50 text-xs text-muted-foreground [&>th]:break-keep">
+                    <th className="px-2 py-2 text-left font-medium">コード</th>
+                    <th className="px-2 py-2 text-left font-medium">
                       プロジェクト名
                     </th>
-                    <th className="px-3 py-2 text-center font-medium">確度</th>
-                    <th className="px-3 py-2 text-center font-medium">
+                    <th className="px-2 py-2 text-center font-medium">確度</th>
+                    <th className="px-2 py-2 text-center font-medium">
                       ステータス
                     </th>
-                    <th className="px-3 py-2 text-center font-medium">
-                      開始日
+                    <th className="px-2 py-2 text-center font-medium">期間</th>
+                    <th className="px-2 py-2 text-right font-medium">総工数</th>
+                    <th className="px-2 py-2 text-right font-medium">
+                      割当済
+                      <wbr />
+                      工数
                     </th>
-                    <th className="px-3 py-2 text-center font-medium">
-                      終了日
+                    <th className="px-2 py-2 text-right font-medium">
+                      未割当
+                      <wbr />
+                      工数
                     </th>
-                    <th className="px-3 py-2 text-right font-medium">総工数</th>
-                    <th className="px-3 py-2 text-right font-medium">
-                      割当済工数
-                    </th>
-                    <th className="px-3 py-2 text-right font-medium">
-                      未割当工数
-                    </th>
-                    <th className="px-3 py-2 text-center font-medium">WBS数</th>
-                    <th className="px-3 py-2 text-center font-medium">EVM</th>
-                    <th className="px-3 py-2 text-center font-medium">
+                    <th className="px-2 py-2 text-center font-medium">WBS数</th>
+                    <th className="px-2 py-2 text-center font-medium">EVM</th>
+                    <th className="px-2 py-2 text-center font-medium">
                       What-if
                     </th>
-                    <th className="px-3 py-2 text-center font-medium">商流</th>
-                    <th className="px-3 py-2 text-center font-medium">
+                    <th className="px-2 py-2 text-center font-medium">商流</th>
+                    <th className="px-2 py-2 text-center font-medium">
                       リスク
                     </th>
-                    <th className="px-3 py-2 text-center font-medium">見積</th>
-                    <th className="px-3 py-2 text-center font-medium">
+                    <th className="px-2 py-2 text-center font-medium">見積</th>
+                    <th className="px-2 py-2 text-center font-medium">
                       スケジュール
                     </th>
-                    <th className="w-24 px-3 py-2 text-center font-medium">
+                    <th className="w-20 px-2 py-2 text-center font-medium">
                       操作
                     </th>
                   </tr>
@@ -486,41 +490,58 @@ export function ProjectsPage() {
                         key={project.id}
                         className={`group border-b border-border hover:bg-accent/30 ${project.status === 'completed' ? 'bg-gray-100/70 dark:bg-gray-800/50 text-muted-foreground' : ''}`}
                       >
-                        <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
+                        <td className="px-2 py-2 font-mono text-xs text-muted-foreground">
                           {project.code}
                         </td>
-                        <td className="px-3 py-2 font-medium">
+                        <td className="min-w-[8rem] px-2 py-2 font-medium">
                           <div className="flex items-center gap-1">
-                            <span>{project.name}</span>
+                            {/* 名前から掘り下げる（サマリー → タブで見積・WBS・スケジュール・アサイン） */}
+                            <Link
+                              to={`/project-summary?projectId=${project.id}`}
+                              className="rounded-sm hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                              title="プロジェクトのワークスペースを開く"
+                            >
+                              {project.name}
+                            </Link>
                             <ProjectDetailInfoButton project={project} />
                           </div>
                         </td>
-                        <td className="px-3 py-2 text-center text-xs">
+                        <td className="px-2 py-2 text-center text-xs">
                           {project.confidence
                             ? (CONFIDENCE_OPTIONS.find(
                                 (o) => o.value === project.confidence,
                               )?.label ?? '-')
                             : '-'}
                         </td>
-                        <td className="px-3 py-2 text-center text-xs">
+                        <td className="px-2 py-2 text-center text-xs">
                           {STATUS_OPTIONS.find(
                             (o) => o.value === project.status,
                           )?.label ?? '未着手'}
                         </td>
-                        <td className="px-3 py-2 text-center text-xs tabular-nums text-muted-foreground">
-                          {scheduleDateRanges
-                            .get(project.id)
-                            ?.startDate.replace(/-/g, '/') ?? '-'}
+                        {/* 開始日・終了日は1列に2段で並べる（横幅を抑え、操作列まで1画面に収める） */}
+                        <td className="whitespace-nowrap px-2 py-2 text-center text-xs tabular-nums text-muted-foreground">
+                          {scheduleDateRanges.get(project.id) ? (
+                            <>
+                              <div>
+                                {scheduleDateRanges
+                                  .get(project.id)
+                                  ?.startDate.replace(/-/g, '/')}
+                              </div>
+                              <div>
+                                〜
+                                {scheduleDateRanges
+                                  .get(project.id)
+                                  ?.endDate.replace(/-/g, '/')}
+                              </div>
+                            </>
+                          ) : (
+                            '-'
+                          )}
                         </td>
-                        <td className="px-3 py-2 text-center text-xs tabular-nums text-muted-foreground">
-                          {scheduleDateRanges
-                            .get(project.id)
-                            ?.endDate.replace(/-/g, '/') ?? '-'}
-                        </td>
-                        <td className="px-3 py-2 text-right">
+                        <td className="whitespace-nowrap px-2 py-2 text-right">
                           <EffortCell summary={summary} />
                         </td>
-                        <td className="px-3 py-2 text-right text-xs tabular-nums">
+                        <td className="px-2 py-2 text-right text-xs tabular-nums whitespace-nowrap">
                           {(assignedEfforts.get(project.id) ?? 0).toFixed(2)}{' '}
                           人月
                         </td>
@@ -530,7 +551,7 @@ export function ProjectsPage() {
                           const unassigned = totalMonths - assigned
                           return (
                             <td
-                              className={`px-3 py-2 text-right text-xs tabular-nums ${unassigned < 0 ? 'text-destructive' : ''}`}
+                              className={`px-2 py-2 text-right text-xs tabular-nums whitespace-nowrap ${unassigned < 0 ? 'text-destructive' : ''}`}
                             >
                               <div className="flex items-center justify-end gap-1">
                                 <span>{unassigned.toFixed(2)} 人月</span>
@@ -548,7 +569,7 @@ export function ProjectsPage() {
                             </td>
                           )
                         })()}
-                        <td className="px-3 py-2 text-center text-xs">
+                        <td className="px-2 py-2 text-center text-xs">
                           <button
                             type="button"
                             className="inline-flex items-center gap-1 rounded px-1 py-0.5 hover:bg-accent"
@@ -559,7 +580,7 @@ export function ProjectsPage() {
                             <ListTree className="h-3.5 w-3.5 text-muted-foreground" />
                           </button>
                         </td>
-                        <td className="px-3 py-2 text-center text-xs">
+                        <td className="px-2 py-2 text-center text-xs">
                           <button
                             type="button"
                             className="inline-flex items-center gap-1 rounded px-1 py-0.5 hover:bg-accent"
@@ -581,7 +602,7 @@ export function ProjectsPage() {
                             <Gauge className="h-3.5 w-3.5 text-muted-foreground" />
                           </button>
                         </td>
-                        <td className="px-3 py-2 text-center text-xs">
+                        <td className="px-2 py-2 text-center text-xs">
                           <button
                             type="button"
                             className="inline-flex items-center gap-1 rounded px-1 py-0.5 hover:bg-accent"
@@ -591,7 +612,7 @@ export function ProjectsPage() {
                             <Scissors className="h-3.5 w-3.5 text-muted-foreground" />
                           </button>
                         </td>
-                        <td className="px-3 py-2 text-center text-xs">
+                        <td className="px-2 py-2 text-center text-xs">
                           <button
                             type="button"
                             className="inline-flex items-center gap-1 rounded px-1 py-0.5 hover:bg-accent"
@@ -601,7 +622,7 @@ export function ProjectsPage() {
                             <Receipt className="h-3.5 w-3.5 text-muted-foreground" />
                           </button>
                         </td>
-                        <td className="px-3 py-2 text-center text-xs">
+                        <td className="px-2 py-2 text-center text-xs">
                           <button
                             type="button"
                             className="inline-flex items-center gap-1 rounded px-1 py-0.5 hover:bg-accent"
@@ -611,7 +632,7 @@ export function ProjectsPage() {
                             <ShieldAlert className="h-3.5 w-3.5 text-muted-foreground" />
                           </button>
                         </td>
-                        <td className="px-3 py-2 text-center text-xs">
+                        <td className="px-2 py-2 text-center text-xs">
                           <button
                             type="button"
                             className="inline-flex items-center gap-1 rounded px-1 py-0.5 hover:bg-accent"
@@ -623,7 +644,7 @@ export function ProjectsPage() {
                             <Calculator className="h-3.5 w-3.5 text-muted-foreground" />
                           </button>
                         </td>
-                        <td className="px-3 py-2 text-center text-xs">
+                        <td className="px-2 py-2 text-center text-xs">
                           <button
                             type="button"
                             className="inline-flex items-center gap-1 rounded px-1 py-0.5 hover:bg-accent"
@@ -636,7 +657,7 @@ export function ProjectsPage() {
                             <CalendarDays className="h-3.5 w-3.5 text-muted-foreground" />
                           </button>
                         </td>
-                        <td className="px-3 py-2">
+                        <td className="px-2 py-2">
                           <div className="flex justify-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                             <Button
                               variant="ghost"
@@ -664,17 +685,17 @@ export function ProjectsPage() {
                 </tbody>
                 <tfoot>
                   <tr className="bg-muted/50 font-medium">
-                    <td colSpan={6} className="px-3 py-2 text-right text-sm">
+                    <td colSpan={5} className="px-2 py-2 text-right text-sm">
                       全プロジェクト合計
                     </td>
-                    <td className="px-3 py-2 text-right text-sm tabular-nums">
+                    <td className="px-2 py-2 text-right text-sm tabular-nums whitespace-nowrap">
                       {(grandTotalDays / 20).toFixed(2)} 人月
                     </td>
-                    <td className="px-3 py-2 text-right text-sm tabular-nums">
+                    <td className="px-2 py-2 text-right text-sm tabular-nums whitespace-nowrap">
                       {grandTotalAssigned.toFixed(2)} 人月
                     </td>
                     <td
-                      className={`px-3 py-2 text-right text-sm tabular-nums ${grandTotalUnassigned < 0 ? 'text-destructive' : ''}`}
+                      className={`px-2 py-2 text-right text-sm tabular-nums whitespace-nowrap ${grandTotalUnassigned < 0 ? 'text-destructive' : ''}`}
                     >
                       {grandTotalUnassigned.toFixed(2)} 人月
                     </td>

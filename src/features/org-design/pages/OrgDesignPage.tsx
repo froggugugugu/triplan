@@ -1,8 +1,10 @@
-import { Copy, Pencil, Plus, Save, Trash2, Undo2, Workflow } from 'lucide-react'
+import { Copy, Pencil, Plus, Save, Trash2, Undo2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { DndProvider } from 'react-dnd'
 import { HTML5Backend } from 'react-dnd-html5-backend'
+import { InfoTip } from '@/shared/components/InfoTip'
 import { NameInputDialog } from '@/shared/components/NameInputDialog'
+import { PageHeader } from '@/shared/components/PageHeader'
 import { Button } from '@/shared/components/ui/button'
 import {
   Card,
@@ -269,21 +271,22 @@ export function OrgDesignPage() {
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="flex items-center gap-2 text-2xl font-bold">
-          <Workflow className="h-6 w-6" aria-hidden="true" />
-          組織設計の試算
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          現在の{l2}
-          構成を複製した「案」の中で担当者を動かし、稼働率・兼務・コストを比べます。
+      <PageHeader
+        title="組織設計の試算"
+        description={
+          // 本番を変えない旨は安全上の注意なので、畳まずに常時出す
           <strong className="font-semibold text-foreground">
             ここでの操作で本番の{l2}・所属は変わりません。
           </strong>
-          アサインは変わらないため、個人の稼働率は変わらず、{l2}
-          単位の集計だけが変わります。
-        </p>
-      </div>
+        }
+        titleAddon={
+          <InfoTip label="組織設計の試算について">
+            現在の{l2}
+            構成を複製した「案」の中で担当者を動かし、稼働率・兼務・コストを比べます。アサインは変わらないため、個人の稼働率は変わらず、
+            {l2}単位の集計だけが変わります。
+          </InfoTip>
+        }
+      />
 
       {!selected || !design || !metrics ? (
         <Card>

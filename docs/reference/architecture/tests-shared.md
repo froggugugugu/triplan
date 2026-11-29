@@ -12,6 +12,9 @@
 | `document-template-master.test.ts` | `shared/data/__tests__/`         | プリセットの整合性。全33エントリのCreateDocumentTemplateSchema適合・IPA出典保持・OKF準拠（frontmatterにtype/title/status/sources、本文h2開始）・`createEmptyOkfContent`。**反証**: 固定UUIDが16進数のみの正しい形式（E2Eシードの静かな失敗予防）／id重複なし／STANDARD_WBS_TEMPLATEの全documentTemplateIdsがマスタに実在（参照切れなし）／要件定義・基本設計の全ドキュメントノードに紐づけあり（デフォルトで使える状態）／運用設計工程の補完 |
 | `use-financial-visibility.test.tsx` | `shared/hooks/__tests__/`       | 金額表示可否フック。localモード=表示トグル・postgresモード=ロール権限。**反証**: partnerはfalse／未ログインはフェイルクローズでfalse／postgresモードでは表示トグルの抜け道が効かない／localモードではロールに影響されない |
 | `use-grid-context.test.ts` | `shared/hooks/__tests__/` | AG Gridの`context`用フック。再レンダーしても同一オブジェクト・値の変化で中身を最新化し`refreshCells`。**反証**: 同一参照の値では描き直さない／グリッド準備前（apiなし）でも落ちない |
+| `use-project-selection.test.tsx` | `shared/hooks/__tests__/` | 作業中のプロジェクトの共有。直前の選択の引き継ぎ・クエリ優先・非同期ロード後の反映・URL書き戻し。**反証**: 実在しないidは選択しない／手で選び直した後に候補が再ロードされても巻き戻らない |
+| `InfoTip.test.tsx` | `shared/components/__tests__/` | 情報アイコン。普段は説明を出さない・クリック／フォーカスで開く。**反証**: ホバーで開いた直後に押しても閉じない（トグルにしない） |
+| `ProjectWorkspaceBar.test.tsx` | `shared/components/__tests__/` | ワークスペースのタブ順・現在地・リンクへのprojectId引き継ぎ。**反証**: 金額非表示では見積タブを出さない／`/projects`や`/wbs-templates`はワークスペース配下とみなさない |
 | `use-org-labels.test.ts` | `shared/hooks/__tests__/` | 組織階層の呼称フック。既定「部門」「課」。**反証**: ストア変更で再描画される（購読漏れなし） |
 | `FinancialAccessGuard.test.tsx` | `shared/components/__tests__/`      | 金額専用ページのガード。可視ならchildren描画。**反証**: 不可視時はchildrenを一切描画せず案内カード表示（localトグルOFF・postgresのpartner両方） |
 | `CsvMappingExportDialog.test.tsx` | `shared/components/__tests__/`      | マッピングエディタ。**反証**: 無効列がプレビューから消える／空名は保存不可／全列無効でダウンロード不可／並び替え・改名の反映／保存内容（enabled/改名）のstore永続化 |

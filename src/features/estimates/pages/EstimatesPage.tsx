@@ -1,6 +1,8 @@
 import { Gauge, ListTree, Undo2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
+import { PageHeader } from '@/shared/components/PageHeader'
+import { ProjectWorkspaceBar } from '@/shared/components/ProjectWorkspaceBar'
 import { Button } from '@/shared/components/ui/button'
 import {
   Card,
@@ -8,7 +10,6 @@ import {
   CardHeader,
   CardTitle,
 } from '@/shared/components/ui/card'
-import { Combobox } from '@/shared/components/ui/combobox'
 import {
   Dialog,
   DialogContent,
@@ -21,6 +22,7 @@ import {
   TabsList,
   TabsTrigger,
 } from '@/shared/components/ui/tabs'
+import { useProjectSelection } from '@/shared/hooks/use-project-selection'
 import type { EstimateMethod, ProjectTreeNode } from '@/shared/types'
 import { computeProjectTotalEffort } from '@/shared/utils/effort-utils'
 import {
@@ -35,7 +37,6 @@ import {
   getLatestFpSnapshot,
   getSnapshotsForProject,
 } from '@/shared/utils/estimate-snapshot-utils'
-import { resolveInitialProjectId } from '@/shared/utils/navigation-utils'
 import {
   useAssignmentStore,
   useBudgetStore,
@@ -71,8 +72,6 @@ function countLeafTasks(node: ProjectTreeNode): number {
  */
 export function EstimatesPage() {
   const navigate = useNavigate()
-  const location = useLocation()
-  const [searchParams] = useSearchParams()
 
   const projects = useProjectsStore((s) => s.projects)
   const getProjectTree = useProjectsStore((s) => s.getProjectTree)
@@ -130,27 +129,9 @@ export function EstimatesPage() {
     return getProjectTree()
   }, [projects, getProjectTree])
 
-  // クエリパラメータ（?projectId=xxx）→ location.state の優先順位で初期選択する
-  // （ストアの非同期ロード完了を待つ2段階パターン、/project-summaryと同型）
-  const [initialProjectIdCandidate] = useState(() =>
-    resolveInitialProjectId(
-      searchParams.get('projectId'),
-      (location.state as { selectedProjectId?: string } | null)
-        ?.selectedProjectId ?? null,
-      () => true,
-    ),
-  )
-  const [selectedProjectId, setSelectedProjectId] = useState('')
-  useEffect(() => {
-    if (
-      !selectedProjectId &&
-      initialProjectIdCandidate &&
-      majorProjects.some((p) => p.id === initialProjectIdCandidate)
-    ) {
-      setSelectedProjectId(initialProjectIdCandidate)
-    }
-  }, [majorProjects, selectedProjectId, initialProjectIdCandidate])
-
+  // 作業中のプロジェクトは5画面で共有する（クエリ → location.state → 直前の選択の順）
+  const [selectedProjectId, setSelectedProjectId] =
+    useProjectSelection(majorProjects)
   const project = useMemo(
     () => majorProjects.find((p) => p.id === selectedProjectId) ?? null,
     [majorProjects, selectedProjectId],
@@ -273,22 +254,16 @@ export function EstimatesPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-4">
-        <h1 className="text-2xl font-bold">見積</h1>
-        <Combobox
-          value={selectedProjectId}
-          onValueChange={setSelectedProjectId}
-          options={majorProjects.map((p) => ({
-            value: p.id,
-            label: `${p.code} - ${p.name}（${p.confidence ?? '未設定'}）`,
-          }))}
-          placeholder="プロジェクトを選択"
-          searchPlaceholder="コード・名称で検索"
-          emptyMessage="プロジェクトがありません"
-          aria-label="プロジェクトを選択"
-        />
-        <UncertaintyConeInfo />
-      </div>
+      <ProjectWorkspaceBar
+        projects={majorProjects}
+        selectedProjectId={selectedProjectId}
+        onProjectChange={setSelectedProjectId}
+      />
+      <PageHeader
+        title="見積"
+        description="段階ごとの見積を記録し、不確実性コーンと実績で振り返ります。"
+        titleAddon={<UncertaintyConeInfo />}
+      />
 
       {majorProjects.length === 0 && (
         <Card>

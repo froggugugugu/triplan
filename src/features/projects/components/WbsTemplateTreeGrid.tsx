@@ -14,12 +14,14 @@ import {
   ChevronsUpDown,
   FileText,
   GripVertical,
+  Keyboard,
   Plus,
   Trash2,
 } from 'lucide-react'
 import { memo, useCallback, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/utils'
 import { gridTheme } from '@/shared/ag-grid-theme'
+import { InfoTip } from '@/shared/components/InfoTip'
 import { Button } from '@/shared/components/ui/button'
 import { useGridContext } from '@/shared/hooks/use-grid-context'
 import { useToast } from '@/shared/hooks/use-toast'
@@ -564,10 +566,25 @@ export function WbsTemplateTreeGrid({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between">
-        <p className="text-xs text-muted-foreground">
-          Shift+Enter: 下位層追加 / Alt+Enter: 同階層追加 / Alt+←: 階層上げ /
-          Alt+→: 階層下げ / Shift+←: 閉じる / Shift+→: 開く
-        </p>
+        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+          <InfoTip label="キーボードショートカット" icon={Keyboard}>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+              <dt className="font-mono text-foreground">Shift+Enter</dt>
+              <dd>下位層を追加</dd>
+              <dt className="font-mono text-foreground">Alt+Enter</dt>
+              <dd>同階層を追加</dd>
+              <dt className="font-mono text-foreground">Alt+←</dt>
+              <dd>階層を上げる</dd>
+              <dt className="font-mono text-foreground">Alt+→</dt>
+              <dd>階層を下げる</dd>
+              <dt className="font-mono text-foreground">Shift+←</dt>
+              <dd>閉じる</dd>
+              <dt className="font-mono text-foreground">Shift+→</dt>
+              <dd>開く</dd>
+            </dl>
+          </InfoTip>
+          ショートカット
+        </div>
         <div className="flex gap-1">
           <Button
             type="button"
