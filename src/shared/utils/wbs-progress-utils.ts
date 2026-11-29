@@ -7,11 +7,21 @@ interface LeafStats {
   totalLeaves: number
 }
 
+/**
+ * 進捗の集計に数える子だけを返す。計画外作業タスク（日次の作業記録が自動で作る受け皿。
+ * `systemKind: 'unplanned_work'`）は成果物ではなく完了の概念も無いため、葉として数えない
+ * （数えると、計画外の稼働が出ただけで進捗率が下がる）
+ */
+function progressChildren(node: ProjectTreeNode): ProjectTreeNode[] {
+  return node.children.filter((child) => child.systemKind !== 'unplanned_work')
+}
+
 function collectLeafStats(node: ProjectTreeNode): LeafStats {
-  if (node.children.length === 0) {
+  const children = progressChildren(node)
+  if (children.length === 0) {
     return { completedLeaves: node.completed ? 1 : 0, totalLeaves: 1 }
   }
-  return node.children.reduce<LeafStats>(
+  return children.reduce<LeafStats>(
     (acc, child) => {
       const stats = collectLeafStats(child)
       return {
@@ -31,6 +41,18 @@ function collectLeafStats(node: ProjectTreeNode): LeafStats {
  *
  * 工数で重み付けした進捗率が必要な場合は `calcWbsProgressWeighted` を使う。
  */
+/**
+ * 進捗の対象になる最下層タスクの件数（総数と完了数）。計画外作業タスクは数えない。
+ * 公開API v1の `taskCount`・`completedTaskCount` が、画面の進捗率と同じ数え方をするために使う
+ */
+export function countProgressLeaves(node: ProjectTreeNode): {
+  total: number
+  completed: number
+} {
+  const { completedLeaves, totalLeaves } = collectLeafStats(node)
+  return { total: totalLeaves, completed: completedLeaves }
+}
+
 export function calcWbsProgress(node: ProjectTreeNode): number {
   const { completedLeaves, totalLeaves } = collectLeafStats(node)
   if (totalLeaves === 0) return 0
@@ -47,7 +69,8 @@ function collectWeightedStats(
   effortOf: (nodeId: string) => number,
   isDone: (node: ProjectTreeNode) => boolean,
 ): WeightedStats {
-  if (node.children.length === 0) {
+  const children = progressChildren(node)
+  if (children.length === 0) {
     const effort = effortOf(node.id)
     const done = isDone(node)
     return {
@@ -57,7 +80,7 @@ function collectWeightedStats(
       totalLeaves: 1,
     }
   }
-  return node.children.reduce<WeightedStats>(
+  return children.reduce<WeightedStats>(
     (acc, child) => {
       const stats = collectWeightedStats(child, effortOf, isDone)
       return {

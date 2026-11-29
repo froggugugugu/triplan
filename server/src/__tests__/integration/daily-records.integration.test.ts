@@ -2149,4 +2149,353 @@ describe('daily records integration (Testcontainers postgres:16-alpine)', () => 
       expect(values).toEqual([0.03, 0.02])
     })
   })
+
+  // ───────────────────────── 既存の読み手・外部経路（DR-F06） ─────────────────────────
+
+  describe('T19: 計画外作業タスクの保護と公開API v1', () => {
+    it('計画外の実績が置かれている間は計画外作業タスクを消せず、子も足せない。実績が移れば消せる', async () => {
+      const editor = await makePerson('editor')
+      const me = await makePerson('viewer')
+      const memberId = me.memberId as string
+      const { projectId, taskIds, code } = await makeProject(1)
+      const created = await postRecord(me, projectId, '2026-05-11')
+      const unplannedTaskId = created.json().projects[0].id as string
+
+      const blocked = await json(editor).delete(
+        `/api/projects/${unplannedTaskId}`,
+      )
+      expect(blocked.statusCode).toBe(400)
+      expect(blocked.json().error).toContain(
+        '計画外の実績が記録されているため削除できません',
+      )
+
+      const child = await json(editor).post('/api/projects', {
+        code: `${code}-99-01`,
+        name: '子タスク',
+        parentId: unplannedTaskId,
+        level: 2,
+        status: 'not_started',
+        confidence: null,
+      })
+      expect(child.statusCode).toBe(400)
+      expect(child.json().error).toBe(
+        '自動作成の計画外作業タスクには子タスクを追加できません',
+      )
+      // 通常のタスクの下には従来どおり足せる
+      const normalChild = await json(editor).post('/api/projects', {
+        code: `${code}-01-01`,
+        name: '子タスク',
+        parentId: taskIds[0],
+        level: 2,
+        status: 'not_started',
+        confidence: null,
+      })
+      expect(normalChild.statusCode).toBe(201)
+
+      // 担当者に計画値が入ると実績が計画のある行へ移り、計画外作業タスクは空になって消せる
+      const planned = await json(editor).post('/api/assignments', {
+        projectId,
+        taskId: normalChild.json().id,
+        memberId,
+        monthlyValues: { '2026-05': 0.2 },
+      })
+      expect(planned.statusCode).toBe(201)
+      expect(
+        (await json(editor).delete(`/api/projects/${unplannedTaskId}`))
+          .statusCode,
+      ).toBe(204)
+    })
+
+    it('公開API v1: タスク件数に計画外作業タスクを数えず、返す前に日付の変わり目まで追いつく', async () => {
+      const { generateApiKey, hashApiKey } = await import(
+        '../../auth/api-key.js'
+      )
+      const key = generateApiKey()
+      await pool.query(
+        `INSERT INTO api_keys (name, key_hash) VALUES ('daily-test', $1)`,
+        [hashApiKey(key)],
+      )
+      const me = await makePerson('viewer')
+      const { projectId } = await makeProject(2)
+      // 計画が無い案件へ記録 → 計画外作業タスクができる（子は3つになる）
+      const created = await postRecord(me, projectId, '2026-05-11')
+      expect(created.json().projects).toHaveLength(1)
+
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/v1/projects',
+        headers: { 'x-api-key': key },
+      })
+      expect(res.statusCode).toBe(200)
+      const list = res.json().items as Array<{
+        id: string
+        taskCount: number
+        completedTaskCount: number
+      }>
+      const summary = list.find((p) => p.id === projectId)
+      expect(summary).toMatchObject({ taskCount: 2, completedTaskCount: 0 })
+      // 仕様書の配信は認証もDBも要らない
+      expect(
+        (await app.inject({ method: 'GET', url: '/api/v1/openapi.yaml' }))
+          .statusCode,
+      ).toBe(200)
+    })
+  })
+
+  describe('T21: 計画外稼働のアラート（サーバー側の収集）', () => {
+    it('計画外の実績がある案件×担当者を知らせ、金額とメモを含めない。計画が入ると消える', async () => {
+      const editor = await makePerson('editor')
+      const me = await makePerson('viewer')
+      const memberId = me.memberId as string
+      const { projectId, taskIds, code } = await makeProject(1)
+      const res = await api(me).post({
+        memberId,
+        projectId,
+        workDate: '2026-05-11',
+        startMinute: 540,
+        endMinute: 1020,
+        note: 'アラートに出てはいけないメモ',
+      })
+      expect(res.statusCode).toBe(201)
+      const { collectServerAlerts } = await import(
+        '../../notifications/digest.js'
+      )
+      const key = `unplanned-work-${projectId}-${memberId}`
+
+      const before = await collectServerAlerts(
+        new Date('2026-06-15T03:00:00.000Z'),
+      )
+      const alert = before.find((a) => a.key === key)
+      expect(alert).toMatchObject({
+        severity: 'warning',
+        category: '要員',
+        href: `/assignment?projectId=${projectId}`,
+      })
+      expect(alert?.message).toContain(`${code} `)
+      expect(alert?.message).toContain('2026-05 0.05人月（約8時間・換算）')
+      expect(alert?.message).not.toMatch(/万円|円/)
+      expect(JSON.stringify(before)).not.toContain(
+        'アラートに出てはいけないメモ',
+      )
+
+      await json(editor).post('/api/assignments', {
+        projectId,
+        taskId: taskIds[0],
+        memberId,
+        monthlyValues: { '2026-05': 0.2 },
+      })
+      const after = await collectServerAlerts(
+        new Date('2026-06-15T03:00:00.000Z'),
+      )
+      expect(after.find((a) => a.key === key)).toBeUndefined()
+    })
+  })
+
+  // ここから先は全データを置き換える（インポート）ので、ファイルの最後に置く
+  describe('T20: JSONエクスポート／インポート', () => {
+    it('エクスポートにメモが出ず、往復で枠・所有が戻り、締め済み月の実績とユーザーが変わらない', async () => {
+      // 以前のテストのデータ（直接SQLで入れた行など）を片づけ、検証用の最小構成だけにする
+      await pool.query(
+        `TRUNCATE TABLE members, projects, monthly_close_events, app_settings, daily_record_reconcile_state CASCADE`,
+      )
+      const { resetReconcileCache } = await import(
+        '../../daily-records/scheduler.js'
+      )
+      resetReconcileCache()
+
+      const admin = await makePerson('admin', false)
+      const manager = await makePerson('manager', false)
+      const usersBefore = (
+        await pool.query(`SELECT count(*)::int AS n FROM users`)
+      ).rows[0].n
+
+      // 業務データはAPIで作る（エクスポートの形がクライアントのスキーマに合う行にする）
+      const member = await json(admin).post('/api/members', {
+        name: '往復 太郎',
+        sectionId: null,
+        role: 'エンジニア',
+        isActive: true,
+        techTagIds: [],
+        startDate: null,
+        endDate: null,
+        unitPriceHistory: [],
+      })
+      expect(member.statusCode).toBe(201)
+      const memberId = member.json().id as string
+      const ownerUser = await pool.query(
+        `INSERT INTO users (email, name, role, member_id) VALUES ('roundtrip@daily.test', '往復 太郎', 'viewer', $1) RETURNING id`,
+        [memberId],
+      )
+      const { signAccessToken } = await import('../../auth/jwt.js')
+      const owner: Person = {
+        memberId,
+        userId: ownerUser.rows[0].id,
+        name: '往復 太郎',
+        token: await signAccessToken({
+          sub: ownerUser.rows[0].id,
+          email: 'roundtrip@daily.test',
+          role: 'viewer',
+        }),
+      }
+      const project = await json(admin).post('/api/projects', {
+        code: 'R001',
+        name: '往復案件',
+        parentId: null,
+        level: 0,
+        status: 'active',
+        confidence: null,
+      })
+      expect(project.statusCode).toBe(201)
+      const projectId = project.json().id as string
+      const task = await json(admin).post('/api/projects', {
+        code: 'R001-01',
+        name: '設計',
+        parentId: projectId,
+        level: 1,
+        status: 'not_started',
+        confidence: null,
+      })
+      const assignment = await json(admin).post('/api/assignments', {
+        projectId,
+        taskId: task.json().id,
+        memberId,
+        monthlyValues: { '2026-03': 0.5, '2026-05': 0.5 },
+      })
+      expect(assignment.statusCode).toBe(201)
+      const assignmentId = assignment.json().id as string
+
+      // 3月（あとで締める）と5月に8時間ずつ。5月の枠にはメモ。未分類と予定の枠も1つずつ
+      await postRecord(owner, projectId, '2026-03-10')
+      const noted = await api(owner).post({
+        memberId,
+        projectId,
+        workDate: '2026-05-12',
+        startMinute: 540,
+        endMinute: 1020,
+        note: 'エクスポートに出てはいけない日記',
+      })
+      expect(noted.statusCode).toBe(201)
+      await api(owner).post({
+        memberId,
+        projectId: null,
+        workDate: '2026-05-13',
+        startMinute: 540,
+        endMinute: 600,
+      })
+      await postRecord(owner, projectId, '2026-07-01')
+      expect(
+        (
+          await json(manager).post('/api/monthlyCloseEvents', {
+            month: '2026-03',
+            action: 'close',
+            reason: null,
+            occurredAt: new Date().toISOString(),
+            actorName: null,
+          })
+        ).statusCode,
+      ).toBe(201)
+      // 締めた後で換算の設定を変える: 3月は 0.05 のまま、5月は 0.10 になる。
+      // インポートが実績を計算し直してしまうと、3月が 0.10 に変わって検出できる
+      await json(manager).patch('/api/appSettings', { workdaysPerMonth: 10 })
+      const readActuals = async () =>
+        (
+          await pool.query(
+            `SELECT actual_monthly_values FROM assignments WHERE id = $1`,
+            [assignmentId],
+          )
+        ).rows[0]?.actual_monthly_values
+      expect(await readActuals()).toEqual({ '2026-03': 0.05, '2026-05': 0.1 })
+      const snapshot = async () => ({
+        records: (
+          await pool.query(
+            `SELECT id, member_id, project_id, work_date::text, start_minute, end_minute, entered_by_name, entered_as_proxy
+             FROM daily_records ORDER BY work_date, start_minute`,
+          )
+        ).rows,
+        owned: (
+          await pool.query(
+            `SELECT member_id, month FROM daily_record_managed_months ORDER BY month`,
+          )
+        ).rows,
+      })
+      const before = await snapshot()
+      expect(before.records).toHaveLength(4)
+      expect(before.owned.map((o) => o.month)).toEqual(['2026-03', '2026-05'])
+
+      // ── エクスポート
+      const exported = await json(admin).get('/api/database/export')
+      expect(exported.statusCode).toBe(200)
+      expect(exported.body).not.toContain('エクスポートに出てはいけない日記')
+      expect(exported.body).not.toContain('noteAuthorUserId')
+      const data = exported.json()
+      expect(data.dailyRecords).toHaveLength(4)
+      for (const record of data.dailyRecords) {
+        expect(Object.hasOwn(record, 'note')).toBe(false)
+        expect(Object.hasOwn(record, 'enteredByUserId')).toBe(false)
+      }
+      // 管理者以外はエクスポートできない
+      expect((await json(manager).get('/api/database/export')).statusCode).toBe(
+        403,
+      )
+
+      // ── インポート（全置換）
+      const imported = await json(admin).post('/api/database/import', data)
+      expect(imported.statusCode).toBe(204)
+
+      const after = await snapshot()
+      expect(after.records).toEqual(before.records)
+      expect(after.owned).toEqual(before.owned)
+      // メモは戻らない（エクスポートに含めないため）
+      expect(
+        (
+          await pool.query(
+            `SELECT count(*)::int AS n FROM daily_records WHERE note IS NOT NULL`,
+          )
+        ).rows[0].n,
+      ).toBe(0)
+      // 締め済み月（3月）の実績はエクスポートの値のまま
+      expect(await readActuals()).toEqual({ '2026-03': 0.05, '2026-05': 0.1 })
+      // インポートでユーザーが消えない（TRUNCATE CASCADE の巻き込みの回帰）
+      expect(
+        (await pool.query(`SELECT count(*)::int AS n FROM users`)).rows[0].n,
+      ).toBe(usersBefore + 1)
+
+      // インポートの後の読込で追いついても、値は変わらない。本人は自分の枠を読める
+      const list = await json(owner).get('/api/assignments')
+      expect(
+        list.json().find((a: { id: string }) => a.id === assignmentId)
+          .actualMonthlyValues,
+      ).toEqual({ '2026-03': 0.05, '2026-05': 0.1 })
+      const mine = await api(owner).get(
+        `/api/dailyRecords?memberId=${memberId}&from=2026-05-01&to=2026-05-31`,
+      )
+      expect(mine.json().records).toHaveLength(2)
+      expect(mine.body).not.toContain('エクスポートに出てはいけない日記')
+      // 重なりの禁止はインポート後も効いている
+      expect(
+        (await postRecord(owner, projectId, '2026-05-12')).statusCode,
+      ).toBe(409)
+    })
+
+    it('作業記録を含まない（古い形式の）エクスポートも取り込める', async () => {
+      const admin = await makePerson('admin', false)
+      const exported = await json(admin).get('/api/database/export')
+      const data = exported.json()
+      delete data.dailyRecords
+      expect(
+        (await json(admin).post('/api/database/import', data)).statusCode,
+      ).toBe(204)
+      expect(
+        (await pool.query(`SELECT count(*)::int AS n FROM daily_records`))
+          .rows[0].n,
+      ).toBe(0)
+      expect(
+        (
+          await pool.query(
+            `SELECT count(*)::int AS n FROM daily_record_managed_months`,
+          )
+        ).rows[0].n,
+      ).toBe(0)
+    })
+  })
 })

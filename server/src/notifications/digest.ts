@@ -18,6 +18,7 @@ import {
   collectDueDateAlerts,
   collectRiskDueDateAlerts,
   collectSaasRenewalAlerts,
+  collectUnplannedWorkAlerts,
   collectUpcomingDueDateAlerts,
   type DueDateAlertInput,
   sortAlerts,
@@ -25,6 +26,7 @@ import {
 import {
   calcProjectEstimateBudget,
   getFiscalYearMonthKeys,
+  HOURS_PER_DAY,
 } from '@/shared/utils/budget-utils'
 import { computeProjectTotalEffort } from '@/shared/utils/effort-utils'
 import { resolveProgressRateAtWeek } from '@/shared/utils/evm-utils'
@@ -33,6 +35,7 @@ import {
   calcProjectProfitability,
   isProjectBudgetOverrun,
 } from '@/shared/utils/profitability-utils'
+import { ensureReconciledUpTo } from '../daily-records/scheduler.js'
 import { db } from '../db/client.js'
 import {
   appSettings,
@@ -113,6 +116,8 @@ function fallbackFiscalYear(now: Date): number {
  * （二重実装しない＝画面とダイジェストの判定が食い違わない）
  */
 export async function collectServerAlerts(now: Date): Promise<AppAlert[]> {
+  // 日次の作業記録の「日付の変わり目」まで月次実績を追いつかせてから判定する
+  await ensureReconciledUpTo()
   const [
     projectRows,
     effortRows,
@@ -321,6 +326,17 @@ export async function collectServerAlerts(now: Date): Promise<AppAlert[]> {
     ),
     ...collectSaasRenewalAlerts(saasInputs, now),
     ...collectCapacityAlerts(capacityMembers, capacityAssignments, monthKeys),
+    // 計画外の稼働（日次の作業記録から。人月だけで金額・メモは含めない）
+    ...collectUnplannedWorkAlerts({
+      projects: projectRows,
+      assignments: assignmentRows,
+      members: memberRows,
+      monthKeys,
+      settings: {
+        hoursPerDay: settingsRow?.hoursPerDay ?? HOURS_PER_DAY,
+        workdaysPerMonth,
+      },
+    }),
   ])
 }
 

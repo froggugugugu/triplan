@@ -32,7 +32,9 @@ import {
   buildClientStatementLines,
   buildPartnerPaymentLines,
 } from '@/shared/utils/statement-utils'
+import { countProgressLeaves } from '@/shared/utils/wbs-progress-utils'
 import { requireApiKey } from '../auth/api-key.js'
+import { ensureReconciledUpTo } from '../daily-records/scheduler.js'
 import { db } from '../db/client.js'
 import {
   aiUsageEntries,
@@ -72,6 +74,13 @@ function currentMonthKey(): string {
 }
 
 export default async function v1Routes(fastify: FastifyInstance) {
+  // 集計を返す前に、日次の作業記録の「日付の変わり目」まで月次実績を追いつかせる
+  // （このプラグインの中のルートだけに掛かる。仕様書の配信は認証もDBも要らないので除く）
+  fastify.addHook('preHandler', async (req) => {
+    if (req.url.startsWith('/api/v1/openapi.yaml')) return
+    await ensureReconciledUpTo()
+  })
+
   // OAS仕様書（認証不要。利用者への提供物）
   const openapiPath = fileURLToPath(
     new URL('../../openapi/v1.yaml', import.meta.url),
@@ -298,22 +307,8 @@ export default async function v1Routes(fastify: FastifyInstance) {
           weeklyProgress,
           { node, columnIds, efforts: effortEntries },
         )
-        const collectLeaves = (
-          n: typeof node,
-        ): { total: number; completed: number } =>
-          n.children.length === 0
-            ? { total: 1, completed: n.completed ? 1 : 0 }
-            : n.children.reduce(
-                (acc, child) => {
-                  const r = collectLeaves(child)
-                  return {
-                    total: acc.total + r.total,
-                    completed: acc.completed + r.completed,
-                  }
-                },
-                { total: 0, completed: 0 },
-              )
-        const leaves = collectLeaves(node)
+        // 進捗率と同じ数え方（計画外作業タスクは数えない）
+        const leaves = countProgressLeaves(node)
         return {
           id: root.id,
           code: root.code,

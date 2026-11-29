@@ -16,8 +16,11 @@ server/
 │   │   │                    `Executor`（dbとtxのどちらでも渡せる型）を公開
 │   │   ├── closed-months.ts # getClosedMonths(executor)=締め済み月の導出。ルート（assignments・projects）と
 │   │   │                    日次の作業記録の再集計が共用するためdb配下に置く（ルート同士の循環回避）
-│   │   ├── export-database.ts  # `GET /api/database/export`（admin限定）
-│   │   ├── import-database.ts  # `POST /api/database/import`（admin限定）
+│   │   ├── export-database.ts  # `GET /api/database/export`（admin限定）。日次の作業記録は**メモを含めず**に出す
+│   │   │                         （列を選んで読む。書き出す前に日付の変わり目まで追いつく）
+│   │   ├── import-database.ts  # `POST /api/database/import`（admin限定）。作業記録はメモ無しで投入し、
+│   │   │                         「日次が所有する担当者×月」を枠から作り直す（実績の値はエクスポートのまま＝
+│   │   │                         締め済み月を変えない）。反映済みの日付は消し、次の読込で追いつかせる
 │   │   └── migrate.ts     # DB マイグレーション実行スクリプト
 │   │
 │   ├── routes/
@@ -73,7 +76,9 @@ server/
 │   │   │                         （buildTaskCreationPlan＝クライアントのドライランと同一関数）・
 │   │   │                         逐次POST＋約1件/秒スロットル・50件上限・1件成功ごとに外部ID即時UPDATE・
 │   │   │                         taskSyncLogs（channel='api'）へ追記
-│   │   ├── v1.ts               # 公開API v1（read-only）。APIキー認証（X-Api-Key）で
+│   │   ├── v1.ts               # 公開API v1（read-only）。集計を返す前に日次の作業記録の日付の変わり目まで追いつく
+│   │   │                         （プラグイン内のpreHandler。仕様書の配信は除く）。タスク件数は進捗率と同じ数え方
+│   │   │                         （計画外作業タスクを数えない）。APIキー認証（X-Api-Key）で
 │   │   │                         billing/project-finance/statements(partner-payment・client)/alerts/
 │   │   │                         projects一覧・詳細（タスク・スケジュール・進捗率、金額なし）/
 │   │   │                         projects/{id}/evm（PV/EV/AC週次系列、EvmPanelと同一算出）の
@@ -86,7 +91,9 @@ server/
 │   │   ├── sso-providers.ts    # SSOプロバイダ設定ルート（admin限定）
 │   │   ├── database.ts         # database export/import（admin限定）
 │   │   └── entities/           # 業務エンティティ別ルート
-│   │       ├── projects.ts     # projects（コード一意性のbeforeCreate/beforeUpdate検証=新たな重複のみ400）, efforts, taskSyncLogs（追記専用=readOnly）
+│   │       ├── projects.ts     # projects（コード一意性のbeforeCreate/beforeUpdate検証=新たな重複のみ400。
+│   │       │                     計画外作業タスクは、計画外の実績が置かれている間の削除と、子の追加を400）, efforts,
+│   │       │                     taskSyncLogs（追記専用=readOnly）
 │   │       ├── members.ts      # members
 │   │       ├── org-design.ts   # orgDesignDrafts（data:read/write）, memberPreferences（書き込み=people:sensitive-read＋data:write、
 │   │       │                     一覧はfilterRowsで権限保持者=全件・他=本人分のみ。filterPreferencesForViewerを単体テスト）
@@ -187,7 +194,8 @@ server/
 │   │   │                    業務フックを守る）
 │   │   ├── events.ts      # 即時イベント（月次締め/解除・CR承認/却下）の文面構築と
 │   │   │                    fire-and-forget送出。金額は文面に含めない（決定事項7）
-│   │   ├── digest.ts      # 日次ダイジェスト（alert-utilsのサーバー再利用で5種を集約・
+│   │   ├── digest.ts      # 日次ダイジェスト（計画外稼働のアラートも含む。判定の前に日付の変わり目まで追いつく。
+│   │   │                    alert-utilsのサーバー再利用で5種を集約・
 │   │   │                    minSeverity絞り込み・同日再送防止・20行丸め）
 │   │   └── __tests__/     # message.test.ts, sender.test.ts, events.test.ts, digest.test.ts
 │   │

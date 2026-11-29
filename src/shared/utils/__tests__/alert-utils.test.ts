@@ -10,6 +10,7 @@ import {
   collectDueDateAlerts,
   collectRiskDueDateAlerts,
   collectSaasRenewalAlerts,
+  collectUnplannedWorkAlerts,
   collectUpcomingDueDateAlerts,
   DUE_SOON_THRESHOLD_DAYS,
   type DueDateAlertInput,
@@ -539,5 +540,133 @@ describe('collectRiskDueDateAlerts', () => {
     expect(
       collectRiskDueDateAlerts([makeRisk({ dueDate: null })], TODAY),
     ).toHaveLength(0)
+  })
+})
+
+describe('collectUnplannedWorkAlerts（計画外の稼働）', () => {
+  const P1 = '00000000-0000-4000-8000-0000000000a1'
+  const P1_TASK = '00000000-0000-4000-8000-0000000000a2'
+  const P1_UNPLANNED = '00000000-0000-4000-8000-0000000000a3'
+  const P2 = '00000000-0000-4000-8000-0000000000b1'
+  const M1 = '00000000-0000-4000-8000-0000000000c1'
+  const M2 = '00000000-0000-4000-8000-0000000000c2'
+  const projects = [
+    { id: P1, code: 'P012', name: '基幹刷新', parentId: null, level: 0 },
+    { id: P1_TASK, code: 'P012-01', name: '設計', parentId: P1, level: 1 },
+    {
+      id: P1_UNPLANNED,
+      code: 'P012-02',
+      name: '計画外作業',
+      parentId: P1,
+      level: 1,
+      systemKind: 'unplanned_work',
+    },
+    // 子タスクの無い案件（案件そのものが受け皿）
+    { id: P2, code: 'P020', name: '保守', parentId: null, level: 0 },
+  ]
+  const members = [
+    { id: M1, name: '山田' },
+    { id: M2, name: '佐藤' },
+  ]
+  const settings = { hoursPerDay: 8, workdaysPerMonth: 20 }
+  const monthKeys = ['2026-10', '2026-11', '2026-12']
+  const row = (
+    taskId: string,
+    projectId: string,
+    memberId: string,
+    actualMonthlyValues: Record<string, number>,
+    monthlyValues: Record<string, number> = {},
+  ) => ({ projectId, taskId, memberId, monthlyValues, actualMonthlyValues })
+  const collect = (assignments: ReturnType<typeof row>[]) =>
+    collectUnplannedWorkAlerts({
+      projects,
+      assignments,
+      members,
+      monthKeys,
+      settings,
+    })
+
+  it('計画外作業タスクの行に実績がある案件×担当者を1件で知らせ、案件のアサイン画面へリンクする', () => {
+    const alerts = collect([row(P1_UNPLANNED, P1, M1, { '2026-11': 0.35 })])
+    expect(alerts).toEqual([
+      {
+        key: `unplanned-work-${P1}-${M1}`,
+        severity: 'warning',
+        category: '要員',
+        message:
+          'P012 基幹刷新: 山田さんの計画外稼働 2026-11 0.35人月（約56時間・換算）',
+        href: `/assignment?projectId=${P1}`,
+      },
+    ])
+  })
+
+  it('複数の月は月の昇順に1件へまとめ、案件×担当者ごとに分ける', () => {
+    const alerts = collect([
+      row(P1_UNPLANNED, P1, M1, { '2026-12': 0.1, '2026-10': 0.05 }),
+      row(P1_UNPLANNED, P1, M2, { '2026-11': 0.2 }),
+    ])
+    expect(alerts).toHaveLength(2)
+    expect(alerts[0]?.message).toBe(
+      'P012 基幹刷新: 山田さんの計画外稼働 2026-10 0.05人月（約8時間・換算）、2026-12 0.10人月（約16時間・換算）',
+    )
+    expect(alerts[1]?.message).toContain('佐藤さん')
+  })
+
+  it('子タスクの無い案件は、案件そのものに付いた行を受け皿として扱う', () => {
+    const alerts = collect([row(P2, P2, M1, { '2026-11': 0.05 })])
+    expect(alerts.map((a) => a.key)).toEqual([`unplanned-work-${P2}-${M1}`])
+  })
+
+  it('反証: 計画値が入った月は出さない（計画を入れれば消える）', () => {
+    expect(
+      collect([
+        row(P1_UNPLANNED, P1, M1, { '2026-11': 0.35 }, { '2026-11': 0.2 }),
+      ]),
+    ).toEqual([])
+    // 子の無い案件に計画がある行は、通常の計画どおりの稼働
+    expect(
+      collect([row(P2, P2, M1, { '2026-11': 0.5 }, { '2026-11': 0.5 })]),
+    ).toEqual([])
+  })
+
+  it('反証: 通常のタスクの行・実績0・対象外の月は出さない', () => {
+    expect(
+      collect([
+        row(P1_TASK, P1, M1, { '2026-11': 0.3 }),
+        row(P1_UNPLANNED, P1, M1, { '2026-11': 0 }),
+        row(P1_UNPLANNED, P1, M2, { '2026-01': 0.4 }),
+        // 子のある案件そのものに付いた行は受け皿ではない
+        row(P1, P1, M2, { '2026-11': 0.4 }),
+      ]),
+    ).toEqual([])
+  })
+
+  it('反証: 金額を含まない。削除済みの案件・担当者の行では知らせない', () => {
+    const alerts = collect([
+      row(P1_UNPLANNED, P1, M1, { '2026-11': 0.35 }),
+      row(P1_UNPLANNED, P1, '00000000-0000-4000-8000-00000000dead', {
+        '2026-11': 0.35,
+      }),
+      row(
+        '00000000-0000-4000-8000-00000000dea1',
+        '00000000-0000-4000-8000-00000000dea1',
+        M1,
+        { '2026-11': 0.35 },
+      ),
+    ])
+    expect(alerts).toHaveLength(1)
+    expect(alerts[0]?.message).not.toMatch(/円/)
+  })
+
+  it('時間への逆換算は全社設定の値を使う', () => {
+    const alerts = collectUnplannedWorkAlerts({
+      projects,
+      assignments: [row(P1_UNPLANNED, P1, M1, { '2026-11': 0.5 })],
+      members,
+      monthKeys,
+      settings: { hoursPerDay: 7.5, workdaysPerMonth: 18 },
+    })
+    // 0.5 × 18 × 7.5 = 67.5 → 四捨五入で68時間
+    expect(alerts[0]?.message).toContain('0.50人月（約68時間・換算）')
   })
 })

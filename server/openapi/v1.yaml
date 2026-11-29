@@ -300,8 +300,8 @@ components:
         masterDueDate: { type: string, nullable: true, format: date, description: 契約上のマスター納期 }
         divisionName: { type: string, nullable: true, description: 担当部門名 }
         progressRate: { type: number, description: 進捗率（%・整数。WBS完了チェックの工数加重、週次手入力優先） }
-        taskCount: { type: number, description: 最下層タスク数 }
-        completedTaskCount: { type: number, description: 完了済みの最下層タスク数 }
+        taskCount: { type: number, description: 最下層タスク数（自動作成の計画外作業タスクは数えない。進捗率と同じ数え方） }
+        completedTaskCount: { type: number, description: 完了済みの最下層タスク数（数え方はtaskCountと同じ） }
     TaskItem:
       type: object
       properties:

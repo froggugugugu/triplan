@@ -140,3 +140,44 @@ describe('buildTaskCreationPlan', () => {
     expect(plan.targets[0]?.group).toBeNull()
   })
 })
+
+describe('計画外作業タスク（日次の作業記録の受け皿）は起票しない', () => {
+  const UNPLANNED = '00000000-0000-4000-8000-0000000000c9'
+  const projects: TaskCreationCandidate[] = [
+    ...PROJECTS,
+    {
+      id: UNPLANNED,
+      code: 'P030-02',
+      name: '計画外作業',
+      parentId: ROOT,
+      systemKind: 'unplanned_work',
+    },
+  ]
+
+  it('指定されても対象にせず、理由つきでスキップする', () => {
+    const plan = buildTaskCreationPlan(projects, ROOT, [UNPLANNED, TASK_A])
+    expect(plan.targets.map((t) => t.id)).toEqual([TASK_A])
+    expect(plan.skips).toEqual([
+      {
+        id: UNPLANNED,
+        code: 'P030-02',
+        reason: '自動作成の計画外作業タスクは起票の対象外です',
+      },
+    ])
+  })
+
+  it('反証: 改名されていても systemKind で判定する。通常のリーフは従来どおり対象', () => {
+    const renamed = projects.map((p) =>
+      p.id === UNPLANNED ? { ...p, name: 'その他の作業' } : p,
+    )
+    expect(
+      buildTaskCreationPlan(renamed, ROOT, [UNPLANNED]).targets,
+    ).toHaveLength(0)
+    const normal = projects.map((p) =>
+      p.id === UNPLANNED ? { ...p, systemKind: null } : p,
+    )
+    expect(
+      buildTaskCreationPlan(normal, ROOT, [UNPLANNED]).targets.map((t) => t.id),
+    ).toEqual([UNPLANNED])
+  })
+})

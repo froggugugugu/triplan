@@ -1,5 +1,11 @@
 import { eq, sql } from 'drizzle-orm'
 import type { Database } from '@/shared/types'
+import {
+  isActualDate,
+  splitRecordByDay,
+} from '@/shared/utils/daily-record-utils'
+import { getAsOf } from '../daily-records/clock.js'
+import { resetReconcileCache } from '../daily-records/scheduler.js'
 import { db } from './client.js'
 import {
   actualsImportLogs,
@@ -16,6 +22,8 @@ import {
   changeRequests,
   companies,
   csvMappingProfiles,
+  dailyRecordManagedMonths,
+  dailyRecords,
   divisionBudgets,
   divisions,
   documentTemplates,
@@ -92,6 +100,10 @@ const BUSINESS_TABLE_NAMES = [
   'billing_milestones',
   'phase_dependencies',
   'schedule_entries',
+  // 日次の作業記録（members の CASCADE でも消えるが、対象であることを明示する）
+  'daily_record_managed_months',
+  'daily_records',
+  'daily_record_reconcile_state',
   'assignments',
   'assignment_notes',
   'assignment_snapshots',
@@ -200,6 +212,30 @@ export async function importDatabaseData(data: Database): Promise<void> {
       await tx
         .insert(assignments)
         .values(withDates(data.assignments, ['createdAt', 'updatedAt']))
+    }
+    // 日次の作業記録。メモはエクスポートに含まれないので、メモ無しで投入する。
+    // 月次実績の値はエクスポートの値をそのまま使い（締め済み月の値を変えない）、
+    // 「日次が実績キーを所有している担当者×月」だけを枠から作り直す
+    if (data.dailyRecords?.length) {
+      await tx
+        .insert(dailyRecords)
+        .values(withDates(data.dailyRecords, ['createdAt', 'updatedAt']))
+      const asOf = getAsOf()
+      const owned = new Map<string, { memberId: string; month: string }>()
+      for (const record of data.dailyRecords) {
+        if (record.projectId === null) continue
+        for (const piece of splitRecordByDay(record)) {
+          if (!isActualDate(piece.date, asOf)) continue
+          const month = piece.date.slice(0, 7)
+          owned.set(`${record.memberId}:${month}`, {
+            memberId: record.memberId,
+            month,
+          })
+        }
+      }
+      if (owned.size > 0) {
+        await tx.insert(dailyRecordManagedMonths).values([...owned.values()])
+      }
     }
     if (data.assignmentNotes?.length) {
       await tx
@@ -370,4 +406,6 @@ export async function importDatabaseData(data: Database): Promise<void> {
       metadata: data.metadata,
     })
   })
+  // 「どの日付まで反映したか」も作り直したので、次の読込で日付の変わり目まで追いつかせる
+  resetReconcileCache()
 }

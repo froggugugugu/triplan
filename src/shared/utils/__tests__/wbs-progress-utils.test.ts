@@ -5,6 +5,7 @@ import {
   calcWbsProgress,
   calcWbsProgressAtDate,
   calcWbsProgressWeighted,
+  countProgressLeaves,
 } from '../wbs-progress-utils'
 
 function makeNode(overrides: Partial<ProjectTreeNode> = {}): ProjectTreeNode {
@@ -313,5 +314,60 @@ describe('calcWbsProgressAtDate', () => {
     const root = makeNode({ children: [a, b] })
     expect(calcWbsProgressAtDate(root, COLS, [], '2026-08-10')).toBe(0)
     expect(calcWbsProgressAtDate(root, COLS, [], '2026-08-31')).toBe(0.5)
+  })
+})
+
+describe('計画外作業タスク（日次の作業記録の受け皿）は進捗に数えない', () => {
+  const COLS = ['effort-1']
+  const unplanned = () =>
+    makeNode({ name: '計画外作業', systemKind: 'unplanned_work', level: 1 })
+
+  it('件数ベース: 計画外作業タスクができても進捗率は変わらない', () => {
+    const done = makeNode({ completed: true })
+    const open = makeNode({ completed: false })
+    const before = makeNode({ children: [done, open] })
+    const after = makeNode({ children: [done, open, unplanned()] })
+    expect(calcWbsProgress(before)).toBe(0.5)
+    expect(calcWbsProgress(after)).toBe(0.5)
+    expect(countProgressLeaves(after)).toEqual({ total: 2, completed: 1 })
+  })
+
+  it('反証: 除外しないと 1/3 に下がる状況で 1/2 のまま（全完了なら1のまま）', () => {
+    const a = makeNode({ completed: true })
+    const b = makeNode({ completed: true })
+    const root = makeNode({ children: [a, b, unplanned()] })
+    expect(calcWbsProgress(root)).toBe(1)
+  })
+
+  it('工数ベース: 計画外作業タスクは工数にも件数にも入らない', () => {
+    const done = makeNode({ completed: true })
+    const open = makeNode({ completed: false })
+    const extra = unplanned()
+    const root = makeNode({ children: [done, open, extra] })
+    const efforts = [
+      makeEffort(done.id, 30),
+      makeEffort(open.id, 70),
+      // 手で工数を入れられても数えない
+      makeEffort(extra.id, 900),
+    ]
+    expect(calcWbsProgressWeighted(root, COLS, efforts)).toBeCloseTo(0.3)
+    // 工数が全部0のとき（件数ベースへのフォールバック）も数えない
+    expect(calcWbsProgressWeighted(root, COLS, [])).toBe(0.5)
+  })
+
+  it('子が計画外作業タスクだけになった案件は、案件そのものを葉として扱う（0除算にしない）', () => {
+    const root = makeNode({ completed: true, children: [unplanned()] })
+    expect(calcWbsProgress(root)).toBe(1)
+    expect(countProgressLeaves(root)).toEqual({ total: 1, completed: 1 })
+    expect(calcWbsProgressWeighted(root, COLS, [])).toBe(1)
+  })
+
+  it('反証: 通常のタスク（systemKind なし・null）は従来どおり数える', () => {
+    const a = makeNode({ completed: true, systemKind: null })
+    const b = makeNode({ completed: false })
+    expect(countProgressLeaves(makeNode({ children: [a, b] }))).toEqual({
+      total: 2,
+      completed: 1,
+    })
   })
 })

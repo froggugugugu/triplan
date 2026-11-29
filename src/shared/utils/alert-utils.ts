@@ -22,6 +22,8 @@ export interface AppAlert {
   /** 分類ラベル（納期／予算／要員／EVM／SaaS 等） */
   category: string
   message: string
+  /** 対応する画面へのリンク（アプリ内のパス）。あればアラートをリンクにする */
+  href?: string
 }
 
 const SEVERITY_ORDER: Record<AlertSeverity, number> = {
@@ -388,6 +390,94 @@ export function collectRiskDueDateAlerts(
         daysLeft === 0
           ? `「${risk.projectName}」のリスク「${risk.title}」の対応期限（${risk.dueDate}）が本日です`
           : `「${risk.projectName}」のリスク「${risk.title}」の対応期限（${risk.dueDate}）まであと${daysLeft}日です`,
+    })
+  }
+  return alerts
+}
+
+export interface UnplannedWorkAlertInput {
+  /** 案件とタスク（計画外作業タスクと、子の無い案件の判定に使う） */
+  projects: ReadonlyArray<{
+    id: string
+    code: string
+    name: string
+    parentId: string | null
+    level: number
+    systemKind?: string | null
+  }>
+  assignments: ReadonlyArray<{
+    projectId: string
+    taskId: string
+    memberId: string
+    monthlyValues: Record<string, number>
+    actualMonthlyValues?: Record<string, number> | null
+  }>
+  members: ReadonlyArray<{ id: string; name: string }>
+  monthKeys: readonly string[]
+  /** 人月を時間へ逆換算するための設定値（全社設定） */
+  settings: { hoursPerDay: number; workdaysPerMonth: number }
+}
+
+/**
+ * 計画外の稼働（FR-010）。計画値の無い月に、計画外の受け皿の行へ実績が入っている
+ * 案件×担当者を1件にまとめて知らせる。PMがその担当者に計画値を入れると、実績は計画のある
+ * タスクへ移り、アラートは消える。
+ *
+ * - 受け皿は、計画外作業タスク（`systemKind: 'unplanned_work'`）の行と、子タスクの無い案件
+ *   そのものに付いた行
+ * - 金額は出さない（人月と、人月から逆換算した時間だけ）。作業記録のメモも載せない
+ */
+export function collectUnplannedWorkAlerts(
+  input: UnplannedWorkAlertInput,
+): AppAlert[] {
+  const { hoursPerDay, workdaysPerMonth } = input.settings
+  const projectById = new Map(input.projects.map((p) => [p.id, p]))
+  const memberNameById = new Map(input.members.map((m) => [m.id, m.name]))
+  const parentIds = new Set(
+    input.projects
+      .map((p) => p.parentId)
+      .filter((id): id is string => id !== null),
+  )
+  const isUnplannedRow = (row: { projectId: string; taskId: string }) =>
+    projectById.get(row.taskId)?.systemKind === 'unplanned_work' ||
+    (row.taskId === row.projectId && !parentIds.has(row.projectId))
+
+  // 案件×担当者ごとに、月別の計画外の人月を合計する（0.01単位の整数で持つ）
+  const unitsByPair = new Map<string, Map<string, number>>()
+  for (const row of input.assignments) {
+    if (!isUnplannedRow(row)) continue
+    for (const month of input.monthKeys) {
+      if ((row.monthlyValues[month] ?? 0) > 0) continue
+      const actual = row.actualMonthlyValues?.[month] ?? 0
+      if (actual <= 0) continue
+      const pairKey = `${row.projectId}:${row.memberId}`
+      const months = unitsByPair.get(pairKey) ?? new Map<string, number>()
+      months.set(month, (months.get(month) ?? 0) + Math.round(actual * 100))
+      unitsByPair.set(pairKey, months)
+    }
+  }
+
+  const alerts: AppAlert[] = []
+  for (const pairKey of [...unitsByPair.keys()].sort()) {
+    const [projectId = '', memberId = ''] = pairKey.split(':')
+    const project = projectById.get(projectId)
+    const memberName = memberNameById.get(memberId)
+    // 削除済みの案件・担当者は名前を出せないので知らせない
+    if (!project || memberName === undefined) continue
+    const months = unitsByPair.get(pairKey) ?? new Map<string, number>()
+    const parts = [...months.entries()]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([month, units]) => {
+        const manMonths = units / 100
+        const hours = Math.round(manMonths * workdaysPerMonth * hoursPerDay)
+        return `${month} ${manMonths.toFixed(2)}人月（約${hours}時間・換算）`
+      })
+    alerts.push({
+      key: `unplanned-work-${projectId}-${memberId}`,
+      severity: 'warning',
+      category: '要員',
+      message: `${project.code} ${project.name}: ${memberName}さんの計画外稼働 ${parts.join('、')}`,
+      href: `/assignment?projectId=${projectId}`,
     })
   }
   return alerts

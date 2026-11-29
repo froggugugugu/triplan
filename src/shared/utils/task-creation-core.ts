@@ -21,6 +21,8 @@ export interface TaskCreationCandidate {
   externalTaskId?: string | null
   /** 所属工程。期日の導出に使う。未設定は祖先から継承する */
   phaseKey?: string | null
+  /** システムが作るタスクの種別（`unplanned_work` = 日次の作業記録の計画外作業タスク） */
+  systemKind?: string | null
 }
 
 export interface TaskCreationTarget {
@@ -111,6 +113,15 @@ export function buildTaskCreationPlan(
         id: taskId,
         code: task.code,
         reason: 'リーフタスクではありません（起票はリーフのみ対象）',
+      })
+      continue
+    }
+    if (task.systemKind === 'unplanned_work') {
+      // 計画外の稼働の受け皿で、外部ツールで実行管理する作業ではない
+      skips.push({
+        id: taskId,
+        code: task.code,
+        reason: '自動作成の計画外作業タスクは起票の対象外です',
       })
       continue
     }

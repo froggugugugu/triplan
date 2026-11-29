@@ -70,6 +70,20 @@ export default async function projectsRoutes(fastify: FastifyInstance) {
     updateSchema: CreateProjectSchema.partial(),
     beforeCreate: async (data) => {
       await validateCodeUniqueness(data.code as string)
+      // 計画外作業タスク（日次の作業記録の受け皿）は葉のまま保つ。子を足すと、
+      // そこへ置いた計画外の実績がアサイン表・WBSの葉の集計から外れる
+      if (typeof data.parentId === 'string') {
+        const [parent] = await db
+          .select({ systemKind: projects.systemKind })
+          .from(projects)
+          .where(eq(projects.id, data.parentId))
+          .limit(1)
+        if (parent?.systemKind === 'unplanned_work') {
+          throw new CrudValidationError(
+            '自動作成の計画外作業タスクには子タスクを追加できません',
+          )
+        }
+      }
       return data
     },
     beforeUpdate: async (id, data) => {
@@ -96,6 +110,21 @@ export default async function projectsRoutes(fastify: FastifyInstance) {
     // 場合、削除のカスケードが締め済みの事実を道連れに消すため400で拒否する
     // （P1-b段階2＝まで既知の制限として残置していたものを解消）
     beforeDelete: async (row) => {
+      // 計画外作業タスクは、計画外の実績が置かれている間は消せない
+      // （消すとカスケードでアサイン行ごと実績が消え、次の再集計でまた作られる）
+      if (row.systemKind === 'unplanned_work') {
+        const rows = await db
+          .select({ actualMonthlyValues: assignments.actualMonthlyValues })
+          .from(assignments)
+          .where(eq(assignments.taskId, row.id as string))
+        if (
+          rows.some((r) => Object.keys(r.actualMonthlyValues ?? {}).length > 0)
+        ) {
+          throw new CrudValidationError(
+            '計画外の実績が記録されているため削除できません。担当者に計画値を入れると実績が計画のあるタスクへ移り、削除できるようになります',
+          )
+        }
+      }
       const allProjects = await db
         .select({ id: projects.id, parentId: projects.parentId })
         .from(projects)
