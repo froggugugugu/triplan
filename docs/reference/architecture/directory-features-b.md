@@ -35,6 +35,17 @@ src/
 │   │   ├── steps/         # ツアーステップ定義（global, dashboard, team, projects, wbs, schedule, assignment）
 │   │   └── utils/         # tour-route-map + __tests__/
 │   │
+│   ├── daily-records/     # 作業記録（/daily-records。マイワークのタブ。postgresモード専用）
+│   │   ├── pages/DailyRecordsPage.tsx   # 担当者・日付・表示単位をクエリで持つ。ストアと時間軸・ダイアログをつなぐ
+│   │   ├── components/
+│   │   │   ├── TimelineGrid.tsx     # 時間軸（縦=時刻・横=日）。空き時間のドラッグで作成、枠の移動・伸縮、
+│   │   │   │                          キーボード操作、パレットからのドロップ。ドラッグ中は保存しない
+│   │   │   ├── ProjectPalette.tsx   # 案件の札（ドラッグ元。ボタンとしても押せる）と「他の案件を探す」
+│   │   │   ├── RecordEditDialog.tsx # 作成・変更・削除。重なり・締め済み月は理由を出して保存不可。
+│   │   │   │                          読めないメモは内容を出さず送らない
+│   │   │   └── NoteText.tsx         # メモの表示（http/https だけリンク。HTML として解釈しない）
+│   │   └── utils/               # timeline-layout（配置と、空きへ収める計算）・record-time（日付・時刻・
+│   │                              絶対軸との行き来）・record-colors（案件色）・note-links（リンクの区間化）
 │   ├── my-tasks/          # マイワーク（/my-work=自分のアサイン、/my-tasks=担当タスク。postgresモード専用）
 │   │   └── pages/         # MyTasksPage（ログインユーザーに紐づく担当者のアサインから
 │   │                        今年度に配分のあるタスクを期日順に一覧。金額を一切表示しない

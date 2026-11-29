@@ -126,6 +126,7 @@ Node.js 22以上・npm 11以上が必要（2026-08-22にNode 20から引き上�
 | `/statements` | StatementsPage | 月次明細（協力会社支払／発注元向け）・準委任精算。金額ガードあり |
 | `/reports` | ReportsPage | CSVレポート3帳票＋カスタムCSV |
 | `/my-work` | MyWorkPage | マイワークの入口。自分のアサインを案件別・月別に俯瞰（postgresモードのみ・金額非表示・読み取り専用） |
+| `/daily-records` | DailyRecordsPage | 作業記録（マイワークのタブ）。時間軸へ枠を並べて予定と実績を記録（postgresモードのみ・金額非表示） |
 | `/my-tasks` | MyTasksPage | 自分の担当タスク（マイワークのタブ。postgresモードのみ・金額非表示） |
 | `/login` | LoginPage | ログイン（postgresモードのみ意味を持つ） |
 | `/admin` | → 権限に応じて転送 | `/admin/settings`または`/admin/companies` |

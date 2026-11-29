@@ -23,6 +23,11 @@ const MyWorkPage = lazy(() =>
     default: m.MyWorkPage,
   })),
 )
+const DailyRecordsPage = lazy(() =>
+  import('@/features/daily-records/pages/DailyRecordsPage').then((m) => ({
+    default: m.DailyRecordsPage,
+  })),
+)
 const MyTasksPage = lazy(() =>
   import('@/features/my-tasks/pages/MyTasksPage').then((m) => ({
     default: m.MyTasksPage,
@@ -390,6 +395,14 @@ function App() {
                       element={
                         <RequireAuth>
                           <MyWorkPage />
+                        </RequireAuth>
+                      }
+                    />
+                    <Route
+                      path="/daily-records"
+                      element={
+                        <RequireAuth>
+                          <DailyRecordsPage />
                         </RequireAuth>
                       }
                     />
