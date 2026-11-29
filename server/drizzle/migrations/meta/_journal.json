@@ -232,6 +232,13 @@
       "when": 1795241677347,
       "tag": "0032_org_design",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1795947080521,
+      "tag": "0033_daily_records",
+      "breakpoints": true
     }
   ]
 }

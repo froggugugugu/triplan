@@ -2,6 +2,7 @@ import { relations, sql } from 'drizzle-orm'
 import {
   type AnyPgColumn,
   boolean,
+  check,
   date,
   doublePrecision,
   index,
@@ -10,9 +11,12 @@ import {
   numeric,
   pgEnum,
   pgTable,
+  primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
 
@@ -43,33 +47,43 @@ export const authProviderEnum = pgEnum('auth_provider', [
   'google_workspace',
 ])
 
-export const users = pgTable('users', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  email: text('email').notNull().unique(),
-  // ローカル認証（ID/PASS）のユーザーのみ設定。SSO専用ユーザーはnull
-  passwordHash: text('password_hash'),
-  name: text('name').notNull(),
-  role: userRoleEnum('role').notNull().default('viewer'),
-  authProvider: authProviderEnum('auth_provider').notNull().default('local'),
-  // 無効化されたユーザーはログイン不可（削除はしない。監査証跡として残す）
-  isActive: boolean('is_active').notNull().default(true),
-  // 業務データ上の担当者（members）との紐づけ。
-  // 「自分の担当タスク」（/my-tasks）を出すための接続点で、未紐づけならnull。
-  //
-  // **FK制約を張らない（弱参照）**。当初はON DELETE SET NULLで張ったが、
-  // `database/import`の`TRUNCATE members CASCADE`が**参照元のusersごと巻き込んで
-  // 全削除**することが統合テストで判明した（PostgreSQLのTRUNCATE CASCADEは
-  // 参照している側のテーブルもTRUNCATEする）。JSONインポートで全ユーザーが消えるのは
-  // 担当者紐づけの自動解除より遥かに危険なため、参照整合性はアプリ側で担保する
-  // （存在しないmemberIdは未紐づけ扱い＝documentTemplateIdsと同じ弱参照の整理）
-  memberId: uuid('member_id'),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .default(sql`now()`),
-  updatedAt: timestamp('updated_at', { withTimezone: true })
-    .notNull()
-    .default(sql`now()`),
-})
+export const users = pgTable(
+  'users',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    email: text('email').notNull().unique(),
+    // ローカル認証（ID/PASS）のユーザーのみ設定。SSO専用ユーザーはnull
+    passwordHash: text('password_hash'),
+    name: text('name').notNull(),
+    role: userRoleEnum('role').notNull().default('viewer'),
+    authProvider: authProviderEnum('auth_provider').notNull().default('local'),
+    // 無効化されたユーザーはログイン不可（削除はしない。監査証跡として残す）
+    isActive: boolean('is_active').notNull().default(true),
+    // 業務データ上の担当者（members）との紐づけ。
+    // 「自分の担当タスク」（/my-tasks）を出すための接続点で、未紐づけならnull。
+    //
+    // **FK制約を張らない（弱参照）**。当初はON DELETE SET NULLで張ったが、
+    // `database/import`の`TRUNCATE members CASCADE`が**参照元のusersごと巻き込んで
+    // 全削除**することが統合テストで判明した（PostgreSQLのTRUNCATE CASCADEは
+    // 参照している側のテーブルもTRUNCATEする）。JSONインポートで全ユーザーが消えるのは
+    // 担当者紐づけの自動解除より遥かに危険なため、参照整合性はアプリ側で担保する
+    // （存在しないmemberIdは未紐づけ扱い＝documentTemplateIdsと同じ弱参照の整理）
+    memberId: uuid('member_id'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+  },
+  (table) => [
+    // 1担当者に紐づくユーザーは1人まで（日次の作業記録の「本人」を一意に決めるため）。
+    // 未紐づけ（null）は何人いてもよいので部分unique
+    uniqueIndex('users_member_id_unique')
+      .on(table.memberId)
+      .where(sql`${table.memberId} IS NOT NULL`),
+  ],
+)
 
 export const refreshTokens = pgTable('refresh_tokens', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -308,66 +322,78 @@ export const projectPriorityEnum = pgEnum('project_priority', [
   'low',
 ])
 
-export const projects = pgTable('projects', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  code: text('code').notNull(),
-  name: text('name').notNull(),
-  description: text('description'),
-  background: text('background'),
-  purpose: text('purpose'),
-  completionCriteria: text('completion_criteria'),
-  // 自己参照（親案件）。ツリー削除はカスケード。自己参照FKはAnyPgColumnで型推論の循環を回避する
-  parentId: uuid('parent_id').references((): AnyPgColumn => projects.id, {
-    onDelete: 'cascade',
-  }),
-  level: integer('level').notNull(),
-  status: projectStatusEnum('status').notNull().default('not_started'),
-  confidence: projectConfidenceEnum('confidence'),
-  completed: boolean('completed').notNull().default(false),
-  // 完了チェックを入れた日。任意の過去週時点のEVをこの日付から再現するために使う
-  // （非公開の設計文書）。未完了なら null
-  completedAt: date('completed_at', { mode: 'string' }),
-  divisionId: uuid('division_id').references(() => divisions.id, {
-    onDelete: 'set null',
-  }),
-  // 発注元（対外クライアント）名。level===0のみ設定対象、null = 未設定
-  clientName: text('client_name'),
-  // 受注金額（万円）。level===0のみ設定対象、null = 未設定
-  contractAmount: numeric('contract_amount', {
-    precision: 14,
-    scale: 2,
-    mode: 'number',
-  }),
-  // 優先度。level===0のみ設定対象、null = 未設定
-  priority: projectPriorityEnum('priority'),
-  // EVMのPV算出における単価の扱い（'frozen' = 凍結時点で固定、'latest' = 最新単価で再計算）
-  evmUnitPriceMode: text('evm_unit_price_mode'),
-  // 外部実行管理ツール連携（非公開の設計文書）。
-  // 完了同期の受信時に学習保存される（リーフタスク対象）
-  externalSource: text('external_source'),
-  externalTaskId: text('external_task_id'),
-  /**
-   * 起票先の既定接続。**FK制約は張らない弱参照**。
-   * external_tool_connectionsはサーバー専用エンティティで、業務テーブル側から
-   * FKを張るとimportのTRUNCATE CASCADEの影響範囲が読みにくくなるため
-   * （users.member_idで実際に全ユーザーが消えた事故と同じ整理）。
-   * 存在しないidはアプリ側が未設定として扱う
-   */
-  externalConnectionId: uuid('external_connection_id'),
-  // 案件レベルの契約形態（請負/準委任/派遣/混在）。level===0のみ設定対象、null = 未設定
-  contractType: text('contract_type'),
-  // 契約上のマスター納期。level===0のみ設定対象、null = 未設定
-  masterDueDate: date('master_due_date', { mode: 'string' }),
-  // 所属する工程（PhaseSettings.phasesのphaseKey）。WBSとスケジュールの接続点。
-  // level>0のタスクが対象で、未設定は最も近い祖先から継承する
-  phaseKey: text('phase_key'),
-  createdAt: timestamp('created_at', { withTimezone: true })
-    .notNull()
-    .default(sql`now()`),
-  updatedAt: timestamp('updated_at', { withTimezone: true })
-    .notNull()
-    .default(sql`now()`),
-})
+export const projects = pgTable(
+  'projects',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    code: text('code').notNull(),
+    name: text('name').notNull(),
+    description: text('description'),
+    background: text('background'),
+    purpose: text('purpose'),
+    completionCriteria: text('completion_criteria'),
+    // 自己参照（親案件）。ツリー削除はカスケード。自己参照FKはAnyPgColumnで型推論の循環を回避する
+    parentId: uuid('parent_id').references((): AnyPgColumn => projects.id, {
+      onDelete: 'cascade',
+    }),
+    level: integer('level').notNull(),
+    status: projectStatusEnum('status').notNull().default('not_started'),
+    confidence: projectConfidenceEnum('confidence'),
+    completed: boolean('completed').notNull().default(false),
+    // 完了チェックを入れた日。任意の過去週時点のEVをこの日付から再現するために使う
+    // （非公開の設計文書）。未完了なら null
+    completedAt: date('completed_at', { mode: 'string' }),
+    divisionId: uuid('division_id').references(() => divisions.id, {
+      onDelete: 'set null',
+    }),
+    // 発注元（対外クライアント）名。level===0のみ設定対象、null = 未設定
+    clientName: text('client_name'),
+    // 受注金額（万円）。level===0のみ設定対象、null = 未設定
+    contractAmount: numeric('contract_amount', {
+      precision: 14,
+      scale: 2,
+      mode: 'number',
+    }),
+    // 優先度。level===0のみ設定対象、null = 未設定
+    priority: projectPriorityEnum('priority'),
+    // EVMのPV算出における単価の扱い（'frozen' = 凍結時点で固定、'latest' = 最新単価で再計算）
+    evmUnitPriceMode: text('evm_unit_price_mode'),
+    // 外部実行管理ツール連携（非公開の設計文書）。
+    // 完了同期の受信時に学習保存される（リーフタスク対象）
+    externalSource: text('external_source'),
+    externalTaskId: text('external_task_id'),
+    /**
+     * 起票先の既定接続。**FK制約は張らない弱参照**。
+     * external_tool_connectionsはサーバー専用エンティティで、業務テーブル側から
+     * FKを張るとimportのTRUNCATE CASCADEの影響範囲が読みにくくなるため
+     * （users.member_idで実際に全ユーザーが消えた事故と同じ整理）。
+     * 存在しないidはアプリ側が未設定として扱う
+     */
+    externalConnectionId: uuid('external_connection_id'),
+    // 案件レベルの契約形態（請負/準委任/派遣/混在）。level===0のみ設定対象、null = 未設定
+    contractType: text('contract_type'),
+    // 契約上のマスター納期。level===0のみ設定対象、null = 未設定
+    masterDueDate: date('master_due_date', { mode: 'string' }),
+    // 所属する工程（PhaseSettings.phasesのphaseKey）。WBSとスケジュールの接続点。
+    // level>0のタスクが対象で、未設定は最も近い祖先から継承する
+    phaseKey: text('phase_key'),
+    // システムが作るタスクの種別。'unplanned_work' = 日次の作業記録の計画外作業タスク
+    // （案件ごとに1つ。WBS進捗・API起票の対象外）。通常のタスクはnull
+    systemKind: text('system_kind'),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+  },
+  (table) => [
+    // 計画外作業タスクは案件（親）ごとに1つだけ
+    uniqueIndex('projects_unplanned_work_per_parent')
+      .on(table.parentId)
+      .where(sql`${table.systemKind} = 'unplanned_work'`),
+  ],
+)
 
 export const projectsRelations = relations(projects, ({ one }) => ({
   parent: one(projects, {
@@ -1710,3 +1736,98 @@ export const memberPreferences = pgTable('member_preferences', {
 
 export type MemberPreferenceRow = typeof memberPreferences.$inferSelect
 export type NewMemberPreferenceRow = typeof memberPreferences.$inferInsert
+
+// ============================================================================
+// 日次の作業記録（output/design/ARCH_daily-time-records.md §5.2.3・§16）
+// ============================================================================
+
+/**
+ * 日次の作業記録の枠。開始日（work_date）と、その0時からの分（15分刻み）で持つ。
+ * end_minute は翌日以降へ伸びると1440以上になる（日またぎは1枠のまま。集計時に0時で分割）。
+ *
+ * - 案件が消えても日記は残し、未分類（project_id = null）になる
+ * - note_author_user_id・entered_by_user_id は弱参照（利用者が消えても記録を残す）
+ * - **同じ担当者の枠は時間が重ならない**（D20）。排他制約 daily_records_no_overlap は
+ *   drizzle-kit が表現できないため、マイグレーションSQLに手書きしている（btree_gist）
+ */
+export const dailyRecords = pgTable(
+  'daily_records',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    memberId: uuid('member_id')
+      .notNull()
+      .references(() => members.id, { onDelete: 'cascade' }),
+    projectId: uuid('project_id').references(() => projects.id, {
+      onDelete: 'set null',
+    }),
+    workDate: date('work_date', { mode: 'string' }).notNull(),
+    startMinute: integer('start_minute').notNull(),
+    endMinute: integer('end_minute').notNull(),
+    note: text('note'),
+    noteAuthorUserId: uuid('note_author_user_id'),
+    enteredByUserId: uuid('entered_by_user_id'),
+    enteredByName: text('entered_by_name'),
+    enteredAsProxy: boolean('entered_as_proxy').notNull().default(false),
+    createdAt: timestamp('created_at', { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+  },
+  (table) => [
+    index('daily_records_member_date_idx').on(table.memberId, table.workDate),
+    index('daily_records_project_idx').on(table.projectId),
+    check(
+      'daily_records_start_minute_check',
+      sql`${table.startMinute} BETWEEN 0 AND 1425 AND ${table.startMinute} % 15 = 0`,
+    ),
+    check(
+      'daily_records_end_minute_check',
+      sql`${table.endMinute} > ${table.startMinute} AND ${table.endMinute} % 15 = 0 AND ${table.endMinute} - ${table.startMinute} <= 44640`,
+    ),
+    check(
+      'daily_records_note_length_check',
+      sql`char_length(${table.note}) <= 4000`,
+    ),
+  ],
+)
+
+export type DailyRecordRow = typeof dailyRecords.$inferSelect
+export type NewDailyRecordRow = typeof dailyRecords.$inferInsert
+
+/** サーバー専用。日次の記録が実績キーを所有している担当者×月（D18） */
+export const dailyRecordManagedMonths = pgTable(
+  'daily_record_managed_months',
+  {
+    memberId: uuid('member_id')
+      .notNull()
+      .references(() => members.id, { onDelete: 'cascade' }),
+    month: text('month').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+  },
+  (table) => [
+    primaryKey({ columns: [table.memberId, table.month] }),
+    check(
+      'daily_record_managed_months_month_check',
+      sql`${table.month} ~ '^\\d{4}-(0[1-9]|1[0-2])$'`,
+    ),
+  ],
+)
+
+/** サーバー専用。1行だけ。この日付より前の計上日はすべて月次実績へ反映済み（D15） */
+export const dailyRecordReconcileState = pgTable(
+  'daily_record_reconcile_state',
+  {
+    id: smallint('id').primaryKey(),
+    reconciledAsOf: date('reconciled_as_of', { mode: 'string' }),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
+  },
+  (table) => [
+    check('daily_record_reconcile_state_singleton', sql`${table.id} = 1`),
+  ],
+)
