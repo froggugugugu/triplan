@@ -533,6 +533,9 @@ export function TimelineGrid({
         }}
         data-testid="timeline-scroll"
         ref={scrollRef}
+        // 枠が1つも無い日でも、キーボードでこの領域へ入って上下にスクロールできるようにする（WCAG 2.1.1）
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: スクロールする領域はフォーカスできる必要がある
+        tabIndex={0}
       >
         <div className="relative" style={{ height: DAY_HEIGHT }} aria-hidden>
           {HOURS.map((hour) => (
