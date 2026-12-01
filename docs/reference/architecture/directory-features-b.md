@@ -54,6 +54,7 @@ src/
 │   │   │   │                          読めないメモは内容を出さず送らない
 │   │   │   ├── DiaryView.tsx        # 日記（日付ごとの読み下し。記録の無い過ぎた平日は「記録なし」にまとめる）
 │   │   │   ├── MonthSummaryCard.tsx # 月のまとめ（案件別の実績の時間・人月換算・計画・これからの予定・未分類）
+│   │   │   ├── MonthSummaryStrip.tsx # 月の集計の細い帯（日・週の表示で時間軸の上に常に出す。数字は月のまとめと同じ）
 │   │   │   └── NoteText.tsx         # メモの表示（http/https だけリンク。HTML として解釈しない）
 │   │   └── utils/               # month-summary（月の案件別集計・日記の行・月の移動）・
 │   │                              timeline-layout（配置と、空きへ収める計算）・record-time（日付・時刻・

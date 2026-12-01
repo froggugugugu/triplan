@@ -380,7 +380,16 @@ test.describe('本人（協力会社の担当者）が自分の時間を記録�
         name: blockName('9:00〜17:00', PROJECT_LABEL, '実績'),
       }),
     ).toBeVisible()
-    await expect(page.getByText('8時間')).toBeVisible()
+    // その日の合計（見出し）と、時間軸の上の月の集計の両方に、保存と同時に出る
+    await expect(
+      page.getByRole('paragraph').filter({ hasText: /^8時間$/ }),
+    ).toBeVisible()
+    await expect(
+      page
+        .getByRole('region', { name: /の集計$/ })
+        .getByRole('listitem')
+        .filter({ hasText: PROJECT_LABEL }),
+    ).toContainText('8時間（0.05')
 
     // 8時間 = 0.05人月（8時間・20日）が、その月の実績に入っている
     const api = await adminApi(request)
@@ -641,17 +650,40 @@ test.describe('既存の画面との連携（日次で集計される月の扱�
     }
   })
 
-  test('未分類の実績を、時間軸（表示中の期間）と日記（月全体）で件数と時間つきで知らせる', async ({
+  test('日・週の表示でも、その月の案件別の実績と未分類の件数を時間軸の上に出す。日記でも同じ数字になる', async ({
     page,
   }) => {
     await loginAs(page, PERSONAS.partner)
-    await openDay(page, YESTERDAY)
+    // 記録のある日（昨日）とは別の、同じ月の日を開く。帯が「表示中の日」ではなく「月」の集計であることを確かめる
+    const month = YESTERDAY.slice(0, 7)
+    const otherDay = YESTERDAY.endsWith('-01') ? `${month}-02` : `${month}-01`
+    await openDay(page, otherDay)
+    const strip = page.getByRole('region', { name: /の集計$/ })
+    await expect(strip.getByRole('status')).toHaveText(
+      /未分類 1件（\s*1時間\s*）は月次実績に入りません/,
+      { timeout: 15000 },
+    )
     await expect(
-      page.getByText(
-        /表示中の期間に、未分類の実績が1件（\s*1時間\s*）あります/,
-      ),
+      strip.getByRole('listitem').filter({ hasText: UNPLANNED_NAME }),
+    ).toContainText('1時間')
+    const axe = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze()
+    expect(axe.violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual(
+      [],
+    )
+
+    // 反証: 記録の無い別の月では、未分類の案内を出さない
+    await openDay(page, '2031-01-15')
+    await expect(
+      page.getByRole('region', { name: '2031年1月の集計' }),
     ).toBeVisible({ timeout: 15000 })
-    await page.getByRole('button', { name: '月全体は日記で確認' }).click()
+    await expect(
+      page.getByRole('region', { name: '2031年1月の集計' }).getByRole('status'),
+    ).toHaveCount(0)
+
+    await openDay(page, otherDay)
+    await page.getByRole('button', { name: '日記で見る' }).click()
     await expect(page).toHaveURL(/view=diary/)
     await expect(
       page.getByText(/未分類の実績が1件（\s*1時間\s*）あります/),
