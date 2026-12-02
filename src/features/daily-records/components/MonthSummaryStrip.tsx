@@ -10,6 +10,8 @@ interface MonthSummaryStripProps {
   totalManMonths: number
   /** 月次締めが済んでいるか */
   closed: boolean
+  /** その月の枠を読み込んでいる途中か（途中の数字を「実績なし」と見せないため） */
+  loading?: boolean
   /** 「日記で見る」を押したとき */
   onOpenDiary: () => void
 }
@@ -25,6 +27,7 @@ export function MonthSummaryStrip({
   total,
   totalManMonths,
   closed,
+  loading = false,
   onOpenDiary,
 }: MonthSummaryStripProps) {
   return (
@@ -35,7 +38,9 @@ export function MonthSummaryStrip({
       <h2 className="font-medium text-foreground">
         {monthLabel}の実績{closed && '（締め済み）'}
       </h2>
-      {rows.length === 0 ? (
+      {loading ? (
+        <p role="status">読み込み中…</p>
+      ) : rows.length === 0 ? (
         <p>まだありません</p>
       ) : (
         <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
@@ -73,7 +78,7 @@ export function MonthSummaryStrip({
           </li>
         </ul>
       )}
-      {unclassified.actualCount > 0 && (
+      {!loading && unclassified.actualCount > 0 && (
         <p role="status">
           未分類 {unclassified.actualCount}件（
           {formatDuration(unclassified.actualMinutes)}

@@ -561,6 +561,7 @@ export function DailyRecordsPage() {
           total={monthSummary.total}
           totalManMonths={totalManMonths}
           closed={isMonthClosed(month)}
+          loading={!isRangeLoaded}
           onOpenDiary={() => updateQuery({ view: 'diary' })}
         />
       )}

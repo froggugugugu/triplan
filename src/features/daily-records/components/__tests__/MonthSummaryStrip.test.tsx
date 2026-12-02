@@ -83,4 +83,18 @@ describe('MonthSummaryStrip', () => {
     await userEvent.click(screen.getByRole('button', { name: '日記で見る' }))
     expect(onOpenDiary).toHaveBeenCalledOnce()
   })
+
+  it('反証: 読み込み中は、途中の数字や「まだありません」を出さず、読み込み中と示す', () => {
+    render(
+      <MonthSummaryStrip
+        {...base}
+        rows={[]}
+        unclassified={{ actualMinutes: 60, actualCount: 1 }}
+        loading
+      />,
+    )
+    expect(screen.getByText('読み込み中…')).toBeInTheDocument()
+    expect(screen.queryByText('まだありません')).not.toBeInTheDocument()
+    expect(screen.queryByText(/月次実績に入りません/)).not.toBeInTheDocument()
+  })
 })
