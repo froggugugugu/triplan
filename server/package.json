@@ -18,7 +18,7 @@
     "verify:external-tool": "tsx src/scripts/verify-external-tool.ts"
   },
   "dependencies": {
-    "@fastify/compress": "9.3.0",
+    "@fastify/compress": "9.3.1",
     "@fastify/cookie": "11.1.5",
     "@fastify/cors": "11.4.3",
     "argon2": "0.45.2",
@@ -33,7 +33,7 @@
   },
   "devDependencies": {
     "@testcontainers/postgresql": "12.2.2",
-    "@types/node": "26.6.6",
+    "@types/node": "26.6.11",
     "@types/pg": "8.23.1",
     "dependency-cruiser": "17.4.3",
     "drizzle-kit": "0.31.11",
