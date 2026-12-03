@@ -76,7 +76,7 @@
     "dependency-cruiser": "17.4.3",
     "husky": "9.1.7",
     "jsdom": "27.4.0",
-    "lint-staged": "16.2.7",
+    "lint-staged": "17.6.3",
     "msw": "2.15.0",
     "typescript": "5.9.3",
     "vite": "7.3.8",
