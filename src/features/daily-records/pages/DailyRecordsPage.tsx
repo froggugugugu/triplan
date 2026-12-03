@@ -12,7 +12,6 @@ import { Input } from '@/shared/components/ui/input'
 import { useCanProxyDailyRecords } from '@/shared/hooks/use-can-proxy-daily-records'
 import type { DailyRecord, DailyRecordPatch } from '@/shared/types/daily-record'
 import {
-  isActualDate,
   toAbsoluteRange,
   toManMonthsFromMinutes,
 } from '@/shared/utils/daily-record-utils'
@@ -30,6 +29,7 @@ import {
   MonthSummaryCard,
   type MonthSummaryRow,
 } from '../components/MonthSummaryCard'
+import { MonthSummaryStrip } from '../components/MonthSummaryStrip'
 import {
   type PaletteProject,
   ProjectPalette,
@@ -53,7 +53,6 @@ import {
   addDays,
   defaultNewRange,
   formatDayLabel,
-  formatDuration,
   isDateOnly,
   listDays,
   startOfWeek,
@@ -147,6 +146,17 @@ export function DailyRecordsPage() {
   }, [view, date])
   const from = days[0] ?? date
   const to = days.at(-1) ?? date
+  // 読み込むのは「表示中の日」と「その月」を合わせた範囲。日・週の表示でも月の集計を出すため
+  // （週が月をまたいでも最大で6週ぶん。サーバーの上限62日に収まる）
+  const month = date.slice(0, 7)
+  const { loadFrom, loadTo } = useMemo(() => {
+    const range = monthOf(date)
+    return {
+      // 日付の文字列（YYYY-MM-DD）は辞書順がそのまま日付の順
+      loadFrom: [from, range.from].sort()[0] ?? from,
+      loadTo: [to, range.to].sort()[1] ?? to,
+    }
+  }, [date, from, to])
 
   const updateQuery = useCallback(
     (patch: Record<string, string | null>) => {
@@ -161,16 +171,16 @@ export function DailyRecordsPage() {
   )
 
   useEffect(() => {
-    if (memberId) void loadRange({ memberId, from, to })
-  }, [memberId, from, to, loadRange])
+    if (memberId) void loadRange({ memberId, from: loadFrom, to: loadTo })
+  }, [memberId, loadFrom, loadTo, loadRange])
 
   // 読み込み済みの担当者×期間が表示中のものと一致するときだけ枠を出す。期間を切り替えた直後や
   // 読み込みに失敗したときに、前の期間の枠で集計や重なりの判定をしないため
   const isRangeLoaded =
     loadedRange !== null &&
     loadedRange.memberId === memberId &&
-    loadedRange.from === from &&
-    loadedRange.to === to
+    loadedRange.from === loadFrom &&
+    loadedRange.to === loadTo
   const records = useMemo(
     () =>
       isRangeLoaded ? allRecords.filter((r) => r.memberId === memberId) : [],
@@ -197,7 +207,7 @@ export function DailyRecordsPage() {
     },
     [projectById],
   )
-  /** すぐ使う案件: アサインのある案件と、表示中の期間に記録した案件（コード順） */
+  /** すぐ使う案件: アサインのある案件と、読み込んだ期間（表示中の月）に記録した案件（コード順） */
   const quickProjectIds = useMemo(() => {
     const ids = new Set<string>()
     for (const a of assignments) {
@@ -302,18 +312,7 @@ export function DailyRecordsPage() {
   /** パレットから作るときの日: 日表示ならその日、週表示なら今日（週に含まれなければ週の初日） */
   const focusDay = view === 'day' || !days.includes(today) ? from : today
 
-  const unclassifiedActual = useMemo(() => {
-    const list = records.filter(
-      (r) => r.projectId === null && isActualDate(r.workDate, today),
-    )
-    return {
-      count: list.length,
-      minutes: list.reduce((sum, r) => sum + (r.endMinute - r.startMinute), 0),
-    }
-  }, [records, today])
-
-  // ── 日記ビュー: 月の案件別サマリー
-  const month = date.slice(0, 7)
+  // ── 月の案件別サマリー（日記では表、日・週では時間軸の上の細い帯）
   const monthSummary = useMemo(
     () => summarizeMonth(records, month, today),
     [records, month, today],
@@ -363,6 +362,12 @@ export function DailyRecordsPage() {
     projectLabel,
     projectColorClass,
   ])
+
+  const totalManMonths =
+    summaryRows.reduce(
+      (sum, row) => sum + Math.round(row.actualManMonths * 100),
+      0,
+    ) / 100
 
   const memberOptions = useMemo(
     () =>
@@ -548,19 +553,17 @@ export function DailyRecordsPage() {
           {notice}
         </p>
       )}
-      {view !== 'diary' && unclassifiedActual.count > 0 && (
-        <p className="text-sm text-muted-foreground" role="status">
-          表示中の期間に、未分類の実績が{unclassifiedActual.count}件（
-          {formatDuration(unclassifiedActual.minutes)}
-          ）あります。案件を選ぶと月次実績に入ります。{' '}
-          <button
-            type="button"
-            className="underline underline-offset-2 hover:text-primary focus-visible:outline-2 focus-visible:outline-ring"
-            onClick={() => updateQuery({ view: 'diary' })}
-          >
-            月全体は日記で確認
-          </button>
-        </p>
+      {view !== 'diary' && (
+        <MonthSummaryStrip
+          monthLabel={formatMonthLabel(month)}
+          rows={summaryRows}
+          unclassified={monthSummary.unclassified}
+          total={monthSummary.total}
+          totalManMonths={totalManMonths}
+          closed={isMonthClosed(month)}
+          loading={!isRangeLoaded}
+          onOpenDiary={() => updateQuery({ view: 'diary' })}
+        />
       )}
 
       {view === 'diary' ? (
@@ -570,12 +573,7 @@ export function DailyRecordsPage() {
             rows={summaryRows}
             unclassified={monthSummary.unclassified}
             total={monthSummary.total}
-            totalManMonths={
-              summaryRows.reduce(
-                (sum, row) => sum + Math.round(row.actualManMonths * 100),
-                0,
-              ) / 100
-            }
+            totalManMonths={totalManMonths}
             recordedDays={monthSummary.recordedDays}
             closed={isMonthClosed(month)}
           />
